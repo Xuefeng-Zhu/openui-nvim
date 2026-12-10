@@ -32,3 +32,7 @@ end, {
 vim.api.nvim_create_user_command("OpenUIPatch", function(cmd)
   run("patch", cmd.fargs[1])
 end, { nargs = 1, complete = "file", desc = "Apply a completed patch to the current OpenUI float" })
+
+vim.api.nvim_create_user_command("OpenUIPrompt", function()
+  run("prompt")
+end, { desc = "View the active OpenUI system prompt" })

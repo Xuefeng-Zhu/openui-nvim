@@ -52,6 +52,8 @@ local function open_url(event)
 end
 
 function Session:_event(event)
+  local handlers = self.runtime.library.action_handlers
+  if handlers and handlers[event.type] then handlers[event.type](event, self) end
   if self.opts.on_action then self.opts.on_action(event, self) end
   if event.type == "open_url" then
     open_url(event)

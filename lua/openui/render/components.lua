@@ -342,6 +342,27 @@ for _, kind in ipairs({ "Snippet", "Overview", "Context", "Composite", "Visual" 
   draw[kind .. "CardItem"], draw[kind .. "CardBlock"] = card_item, card_block
 end
 
+local function custom_block(renderer, ctx, node)
+  local custom_ctx = {
+    width = ctx.width,
+    text = function(value, hl) return text(ctx, value, hl) end,
+    render = function(children) return paint(ctx, children) end,
+    stack = L.vertical,
+    read = function(value) return ctx.runtime:read(value) end,
+    button = function(label, action, key)
+      local region = controls.region(ctx, key or label, function()
+        ctx.runtime:dispatch(action, ctx.form, interactions.fields(ctx.runtime.frame.root, ctx.form))
+      end)
+      local hl = region.disabled and "OpenUIMuted" or "OpenUIButton"
+      return L.text("[ " .. label .. " ]", hl, ctx.width, region)
+    end,
+  }
+  local block = renderer(custom_ctx, node.props, node.props.children)
+  if type(block) == "string" then return text(ctx, block) end
+  assert(block == nil or type(block) == "table", "Custom render must return text or a layout block")
+  return block or {}
+end
+
 paint = function(ctx, value)
   if model.is(value, "placeholder") then return pending(ctx, value) end
   if model.is(value, "element") then
@@ -350,8 +371,15 @@ paint = function(ctx, value)
     ctx.occurrences[base] = occurrence
     local scope = base .. "#" .. occurrence
     local node_ctx = vim.tbl_extend("force", ctx, { scope = scope })
-    local renderer = draw[value.type]
-    local block = renderer and renderer(node_ctx, value, value.props) or pending(ctx, { component = value.type })
+    local custom = ctx.runtime.library.renderers
+    local renderer, block = draw[value.type]
+    if custom and custom[value.type] then
+      block = custom_block(custom[value.type], node_ctx, value)
+    elseif renderer then
+      block = renderer(node_ctx, value, value.props)
+    else
+      block = pending(ctx, { component = value.type })
+    end
     local spans = {}
     for _, line in ipairs(block) do
       for _, piece in ipairs(line) do

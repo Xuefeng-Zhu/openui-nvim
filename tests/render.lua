@@ -415,6 +415,68 @@ local function live_patch(root)
   api.nvim_buf_delete(source_buf, { force = true })
 end
 
+local function custom_library(root)
+  local openui = require("openui")
+  local called, observed
+  openui.setup({ on_action = function(event) observed = event end })
+  openui.register_action("RecordNote", {
+    schema = {
+      type = "object",
+      properties = { text = { type = "string" }, flag = { type = "boolean", default = true } },
+      required = { "text" },
+    },
+    order = { "text", "flag" },
+    handler = function(event, session) called = { event = event, session = session } end,
+  })
+  openui.register_component("NoteCard", {
+    props = {
+      title = { type = "string" },
+      children = { type = "array", items = { ["$ref"] = "#/$defs/TextContent" } },
+      action = { ["$ref"] = "#/$defs/ActionExpression" },
+    },
+    required = { "title", "children" },
+    order = { "title", "children", "action" },
+    description = "A card with a record button.",
+    render = function(ctx, props, children)
+      return ctx.stack({
+        ctx.text(props.title, "OpenUIHeading"),
+        ctx.render(children),
+        ctx.button("Record", props.action, "record"),
+      })
+    end,
+  })
+  assert(openui.library().components.NoteCard)
+  assert(openui.library().actions.RecordNote)
+  assert(not lang.LibrarySpec.default().components.NoteCard)
+
+  local source = api.nvim_create_buf(false, true)
+  api.nvim_set_current_buf(source)
+  api.nvim_buf_set_lines(source, 0, -1, false, {
+    'root = NoteCard("Custom card", [TextContent("Child content")], @RecordNote("Hello"))',
+  })
+  local session = openui.file()
+  assert(content(session.view):find("Custom card", 1, true))
+  assert(content(session.view):find("Child content", 1, true))
+  focus(session.view, "record")
+  key("<CR>")
+  equal(called.event.params, { text = "Hello", flag = true })
+  assert(called.session == session and observed == called.event)
+
+  local prompt = openui.system_prompt()
+  assert(prompt:find("NoteCard(title: string, children: TextContent[], action?: ActionExpression)", 1, true))
+  assert(prompt:find("@RecordNote(text: string, flag?: boolean)", 1, true))
+  equal(prompt, llm.system_prompt(session.runtime.library))
+  dofile(root .. "/../../../plugin/openui.lua")
+  vim.cmd.OpenUIPrompt()
+  local buf = api.nvim_get_current_buf()
+  equal(table.concat(api.nvim_buf_get_lines(buf, 0, -1, false), "\n"), prompt)
+  assert(not vim.bo[buf].modifiable)
+  key("q")
+  session:close()
+  api.nvim_buf_delete(source, { force = true })
+  openui.setup()
+end
+
 local function conversation()
   local before, open = llm.stream, vim.ui.open
   local messages, cancelled, url, session = {}, false, nil, nil
@@ -478,6 +540,7 @@ function M.run(root)
     { "choices, switches, slider and table edits", choices_and_table },
     { "source diagnostics and float count", function() source_diagnostics(root) end },
     { "completed patch updates an open float", function() live_patch(root) end },
+    { "custom component, registered action and active prompt", function() custom_library(root) end },
     { "file updates and replay", function() file_and_replay(root) end },
     { "follow-up and URLs", conversation },
     { "SSE decoding", sse },
