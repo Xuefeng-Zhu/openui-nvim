@@ -14,17 +14,28 @@ Tools.__index = Tools
 
 function Tools.new(runtime, provider, schedule)
   return setmetatable({
-    runtime = runtime, provider = provider or {}, schedule = schedule, queries = {}, mutations = {},
-    forced = {}, enabled = false,
+    runtime = runtime,
+    provider = provider or {},
+    schedule = schedule,
+    queries = {},
+    mutations = {},
+    forced = {},
+    enabled = false,
   }, Tools)
 end
 
 local function cancel(work)
   local request, timer = work.request, work.timer
   work.request, work.timer = nil, nil
-  if request and request.cancel then pcall(request.cancel) end
-  if timer and timer.cancel then pcall(timer.cancel) end
-  if request and request.done then request.done(false) end
+  if request and request.cancel then
+    pcall(request.cancel)
+  end
+  if timer and timer.cancel then
+    pcall(timer.cancel)
+  end
+  if request and request.done then
+    request.done(false)
+  end
 end
 
 function Tools:load(program)
@@ -56,7 +67,9 @@ function Tools:load(program)
     end
   end
   for name, work in pairs(old_mutations) do
-    if mutations[name] ~= work then cancel(work) end
+    if mutations[name] ~= work then
+      cancel(work)
+    end
   end
 end
 
@@ -68,7 +81,9 @@ function Tools:close()
   end
   for _, work in pairs(self.mutations) do
     cancel(work)
-    if work.status == "loading" then work.status = "idle" end
+    if work.status == "loading" then
+      work.status = "idle"
+    end
   end
 end
 
@@ -76,15 +91,21 @@ function Tools:diagnostics(errors)
   for _, name in ipairs(self.program.order) do
     local work = self.queries[name] or self.mutations[name]
     if work then
-      for _, err in ipairs(work.invocation_errors or {}) do errors[#errors + 1] = err end
-      if work.error then errors[#errors + 1] = work.error end
+      for _, err in ipairs(work.invocation_errors or {}) do
+        errors[#errors + 1] = err
+      end
+      if work.error then
+        errors[#errors + 1] = work.error
+      end
     end
   end
 end
 
 function Tools:status(name)
   local work = self.queries[name]
-  if not work then return nil end
+  if not work then
+    return nil
+  end
   return {
     __openui_loading = work.request ~= nil and work.result == nil,
     __openui_refetching = work.request ~= nil and work.result ~= nil,
@@ -96,8 +117,12 @@ end
 function Tools:lifecycle(name)
   local work = self.queries[name]
   if work then
-    if work.request then return "loading" end
-    if work.error then return "error" end
+    if work.request then
+      return "loading"
+    end
+    if work.error then
+      return "error"
+    end
     return work.result ~= nil and "success" or "idle"
   end
   work = self.mutations[name]
@@ -125,7 +150,9 @@ function Tools:call(kind, name, tool, args, done)
     ok, names = pcall(provider.names, provider)
   else
     for key, fn in pairs(provider) do
-      if type(fn) == "function" then names[#names + 1] = key end
+      if type(fn) == "function" then
+        names[#names + 1] = key
+      end
     end
     table.sort(names)
   end
@@ -134,18 +161,31 @@ function Tools:call(kind, name, tool, args, done)
     return
   end
   local found = false
-  for _, available in ipairs(names) do found = found or tool == available end
+  for _, available in ipairs(names) do
+    found = found or tool == available
+  end
   if not found then
     local list = #names > 0 and table.concat(names, ", ") or "(none)"
-    done(nil, diagnostic(kind, "tool-not-found", name, tool, "No tool named " .. tool,
-      "Available tools: " .. list))
+    done(
+      nil,
+      diagnostic(
+        kind,
+        "tool-not-found",
+        name,
+        tool,
+        "No tool named " .. tool,
+        "Available tools: " .. list
+      )
+    )
     return
   end
   local function complete(data, err)
     if err ~= nil then
       local code, message = "tool-error", tostring(err)
       if type(err) == "table" then
-        if err.code == "mcp-error" then code = err.code end
+        if err.code == "mcp-error" then
+          code = err.code
+        end
         message = tostring(err.message or code)
       end
       done(nil, diagnostic(kind, code, name, tool, message))
@@ -155,11 +195,18 @@ function Tools:call(kind, name, tool, args, done)
   end
   if adapter then
     local called, stop = pcall(provider.call, provider, tool, json.copy(args), complete)
-    if not called then complete(nil, stop)
-    elseif type(stop) == "function" then return stop end
+    if not called then
+      complete(nil, stop)
+    elseif type(stop) == "function" then
+      return stop
+    end
   else
     local called, data, err = pcall(provider[tool], json.copy(args))
-    if called then complete(data, err) else complete(nil, data) end
+    if called then
+      complete(data, err)
+    else
+      complete(nil, data)
+    end
   end
 end
 
@@ -167,9 +214,13 @@ function Tools:fetch(name, query, tool, args)
   local request = {}
   query.request = request
   local stop = self:call("query", name, tool, args, function(data, err)
-    if query.request ~= request or self.queries[name] ~= query then return end
+    if query.request ~= request or self.queries[name] ~= query then
+      return
+    end
     query.request, query.error = nil, err
-    if not err then query.result = data end
+    if not err then
+      query.result = data
+    end
     if self.schedule and query.expr.args[4] then
       local evaluator = self.runtime:evaluator()
       local interval = values.number(evaluator:value(query.expr.args[4], Evaluator.context(name)))
@@ -192,12 +243,18 @@ function Tools:fetch(name, query, tool, args)
       self.runtime:render()
     end
   end)
-  if query.request == request then request.cancel = stop end
+  if query.request == request then
+    request.cancel = stop
+  end
 end
 
 function Tools:refresh(force)
-  if not self.enabled or not self.program.final then return end
-  if force then self.forced[force] = true end
+  if not self.enabled or not self.program.final then
+    return
+  end
+  if force then
+    self.forced[force] = true
+  end
   if self.refreshing then
     self.refresh_again = true
     return
@@ -208,14 +265,18 @@ function Tools:refresh(force)
     local forced, program = self.forced, self.program
     self.forced = {}
     for _, name in ipairs(program.order) do
-      if self.program ~= program or not self.enabled then break end
+      if self.program ~= program or not self.enabled then
+        break
+      end
       local query = self.queries[name]
       if query then
         local blocked, deps = program.cyclic_queries[name], {}
         for dep in pairs(program.query_deps[name] or {}) do
           local upstream = self.queries[dep]
           local result = upstream.result
-          if result == nil or upstream.error then blocked = true end
+          if result == nil or upstream.error then
+            blocked = true
+          end
           deps[dep] = result
         end
         if blocked then
@@ -226,7 +287,9 @@ function Tools:refresh(force)
           local tool, args = invocation(query.expr, name, evaluator)
           query.invocation_errors = evaluator.errors
           local state = {}
-          for key in pairs(program.state_reads[name] or {}) do state[key] = evaluator.state[key] end
+          for key in pairs(program.state_reads[name] or {}) do
+            state[key] = evaluator.state[key]
+          end
           local inputs = { tool = tool, args = args, state = state, queries = deps }
           if forced[name] or not json.equal(inputs, query.inputs) then
             cancel(query)
@@ -241,30 +304,40 @@ function Tools:refresh(force)
 end
 
 function Tools:run(name, done)
-  if not self.enabled or not self.program.final then return done(false) end
+  if not self.enabled or not self.program.final then
+    return done(false)
+  end
   if self.queries[name] then
     self:refresh(name)
     self.runtime:render()
     return done(true)
   end
   local work = self.mutations[name]
-  if not work or work.request then return done(false) end
+  if not work or work.request then
+    return done(false)
+  end
   local evaluator = self.runtime:evaluator()
   local tool, args = invocation(work.expr, name, evaluator)
   work.invocation_errors = evaluator.errors
   local request = { done = done }
   work.request, work.status, work.data, work.error = request, "loading", NULL, nil
   self.runtime:render()
-  if work.request ~= request then return end
+  if work.request ~= request then
+    return
+  end
   local stop = self:call("mutation", name, tool, args, function(data, err)
-    if work.request ~= request or self.mutations[name] ~= work then return end
+    if work.request ~= request or self.mutations[name] ~= work then
+      return
+    end
     work.request, work.data, work.error = nil, Evaluator.present(data), err
     work.status = err and "error" or "success"
     self:refresh()
     self.runtime:render()
     done(err == nil)
   end)
-  if work.request == request then request.cancel = stop end
+  if work.request == request then
+    request.cancel = stop
+  end
 end
 
 return Tools

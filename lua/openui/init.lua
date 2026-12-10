@@ -10,7 +10,13 @@ function M.setup(opts)
 end
 
 function M.register_component(name, definition)
-  registry.register("components", config.library, name, definition, definition and definition.render)
+  registry.register(
+    "components",
+    config.library,
+    name,
+    definition,
+    definition and definition.render
+  )
 end
 
 function M.register_action(name, definition)
@@ -25,9 +31,15 @@ local function options()
   return vim.tbl_extend("force", config, { library = M.library() })
 end
 
-function M.open(prompt) return require("openui.chat").open(prompt, options()) end
-function M.file(path) return require("openui.chat").file(path, options()) end
-function M.replay(path, ms) return require("openui.chat").replay(path, ms, options()) end
+function M.open(prompt)
+  return require("openui.chat").open(prompt, options())
+end
+function M.file(path)
+  return require("openui.chat").file(path, options())
+end
+function M.replay(path, ms)
+  return require("openui.chat").replay(path, ms, options())
+end
 
 function M.system_prompt()
   local current = require("openui.chat").current()
@@ -36,12 +48,19 @@ function M.system_prompt()
 end
 
 function M.prompt()
-  return require("openui.render.inspect").open("OpenUI prompt",
-    vim.split(M.system_prompt(), "\n", { plain = true }), "markdown")
+  return require("openui.render.inspect").open(
+    "OpenUI prompt",
+    vim.split(M.system_prompt(), "\n", { plain = true }),
+    "markdown"
+  )
 end
 
-function M.patch(path) return require("openui.chat").patch(path) end
+function M.patch(path)
+  return require("openui.chat").patch(path)
+end
 
-function M.config() return config end
+function M.config()
+  return config
+end
 
 return M

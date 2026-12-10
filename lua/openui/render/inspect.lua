@@ -10,7 +10,12 @@ function M.open(name, lines, filetype)
   vim.bo[buf].filetype = filetype or "text"
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
   vim.bo[buf].modifiable = false
-  vim.keymap.set("n", "q", "<cmd>close<CR>", { buffer = buf, silent = true, desc = "Close " .. name })
+  vim.keymap.set(
+    "n",
+    "q",
+    "<cmd>close<CR>",
+    { buffer = buf, silent = true, desc = "Close " .. name }
+  )
   return buf
 end
 

@@ -43,19 +43,27 @@ end
 local function open_url(event)
   local url = event.params.url
   local scheme = type(url) == "string" and url:match("^([%a][%w+.-]*):")
-  if not scheme or url:find("%c") then error("OpenUI action requires an absolute URL", 0) end
+  if not scheme or url:find("%c") then
+    error("OpenUI action requires an absolute URL", 0)
+  end
   scheme = scheme:lower()
   if scheme ~= "http" and scheme ~= "https" and scheme ~= "mailto" then
     error("Unsupported OpenUI URL scheme " .. scheme, 0)
   end
   local _, err = vim.ui.open(url)
-  if err then error(err, 0) end
+  if err then
+    error(err, 0)
+  end
 end
 
 function Session:_event(event)
   local handlers = self.runtime.library.action_handlers
-  if handlers and handlers[event.type] then handlers[event.type](event, self) end
-  if self.opts.on_action then self.opts.on_action(event, self) end
+  if handlers and handlers[event.type] then
+    handlers[event.type](event, self)
+  end
+  if self.opts.on_action then
+    self.opts.on_action(event, self)
+  end
   if event.type == "open_url" then
     open_url(event)
   elseif event.type == "continue_conversation" then
@@ -63,11 +71,14 @@ function Session:_event(event)
       self.opts.on_to_assistant(event, self)
     else
       local message = event.humanFriendlyMessage
-      local context = json.array({ "User clicked: " .. message, event.formState, event.params.context })
+      local context =
+        json.array({ "User clicked: " .. message, event.formState, event.params.context })
       local content = message .. "\ncontext and form values = " .. json.encode(context)
       -- Finish the action plan before a new program changes the runtime epoch.
       vim.schedule(function()
-        if not self.view.closed and not self.active then self:ask(content) end
+        if not self.view.closed and not self.active then
+          self:ask(content)
+        end
       end)
     end
   end
@@ -76,7 +87,9 @@ end
 function Session:_cancel()
   local active = self.active
   self.active = nil
-  if active and active.cancel then active.cancel() end
+  if active and active.cancel then
+    active.cancel()
+  end
 end
 
 function Session:close()
@@ -87,7 +100,10 @@ local function session(opts, suffix)
   opts = opts or {}
   local window = opts.window or {}
   local base = window.title or "OpenUI"
-  local self = setmetatable({ opts = opts, messages = {}, base = base, title = base .. (suffix or "") }, Session)
+  local self = setmetatable(
+    { opts = opts, messages = {}, base = base, title = base .. (suffix or "") },
+    Session
+  )
   local runtime_opts = vim.tbl_extend("force", {
     schedule = function(seconds, callback)
       return after(math.floor(seconds * 1000), callback)
@@ -95,7 +111,9 @@ local function session(opts, suffix)
   }, opts.runtime or {})
   local on_event = runtime_opts.on_event
   runtime_opts.on_event = function(event)
-    if on_event then on_event(event) end
+    if on_event then
+      on_event(event)
+    end
     self:_event(event)
   end
   self.runtime = lang.Runtime.new(opts.library, runtime_opts)
@@ -106,9 +124,15 @@ local function session(opts, suffix)
     sessions[self.view.buf] = nil
     self:_cancel()
     self.runtime:close()
-    if self.group then api.nvim_del_augroup_by_id(self.group) end
-    if self.close_source then self.close_source() end
-    if on_close then on_close() end
+    if self.group then
+      api.nvim_del_augroup_by_id(self.group)
+    end
+    if self.close_source then
+      self.close_source()
+    end
+    if on_close then
+      on_close()
+    end
   end
   self.view = View.new(self.runtime, view_opts)
   sessions[self.view.buf] = self
@@ -121,12 +145,16 @@ end
 
 ---Merge a completed patch and repaint this session's existing view.
 function Session:apply_patch(patch)
-  assert(not self.view.closed and self.runtime.program.final and not self.active,
-    "An OpenUI view must finish streaming before applying a patch")
+  assert(
+    not self.view.closed and self.runtime.program.final and not self.active,
+    "An OpenUI view must finish streaming before applying a patch"
+  )
   local frame = self.runtime:apply_patch(patch)
   self.source = self.runtime.source
   local latest = self.messages[#self.messages]
-  if latest and latest.role == "assistant" then latest.content = self.source end
+  if latest and latest.role == "assistant" then
+    latest.content = self.source
+  end
   self.view:refresh()
   return frame
 end
@@ -147,11 +175,15 @@ function Session:_begin(title)
 end
 
 function Session:_chunk(active, text)
-  if self.active == active then self.runtime:load(active.parser:push(text)) end
+  if self.active == active then
+    self.runtime:load(active.parser:push(text))
+  end
 end
 
 function Session:_finish(active, title, err)
-  if self.active ~= active then return false end
+  if self.active ~= active then
+    return false
+  end
   self.active = nil
   local parser = active.parser
   self.source = source_text.content(parser.source, true)
@@ -163,14 +195,18 @@ end
 
 ---@param content string
 function Session:ask(content)
-  if self.view.closed or self.active or vim.trim(content) == "" then return false end
+  if self.view.closed or self.active or vim.trim(content) == "" then
+    return false
+  end
   if #self.messages == 0 and self.source and self.source ~= "" then
     self.messages[1] = { role = "assistant", content = self.source }
   end
   local messages = { { role = "system", content = llm.system_prompt(self.runtime.library) } }
   vim.list_extend(messages, self.messages)
   local errors = self.runtime.program.final and self.runtime.frame.errors or {}
-  if #errors > 0 then content = content .. "\nOpenUI errors from the previous answer = " .. json.encode(errors) end
+  if #errors > 0 then
+    content = content .. "\nOpenUI errors from the previous answer = " .. json.encode(errors)
+  end
   local user = { role = "user", content = content }
   messages[#messages + 1] = user
   local active = self:_begin(self.base .. " · Streaming")
@@ -182,7 +218,11 @@ function Session:ask(content)
       self.messages[#self.messages + 1] = { role = "assistant", content = self.source }
     end
   end)
-  if ok then active.cancel = cancel else self:_finish(active, self.base .. " · Error", tostring(cancel)) end
+  if ok then
+    active.cancel = cancel
+  else
+    self:_finish(active, self.base .. " · Error", tostring(cancel))
+  end
   return true
 end
 
@@ -204,8 +244,10 @@ function M.file(path, opts)
   if path and path ~= "" then
     local absolute = vim.fn.fnamemodify(vim.fn.expand(path), ":p")
     local existing = vim.fn.bufnr(absolute)
-    assert((existing > 0 and api.nvim_buf_is_loaded(existing)) or vim.fn.filereadable(absolute) == 1,
-      "Cannot read " .. absolute)
+    assert(
+      (existing > 0 and api.nvim_buf_is_loaded(existing)) or vim.fn.filereadable(absolute) == 1,
+      "Cannot read " .. absolute
+    )
     origin = existing > 0 and existing or vim.fn.bufadd(absolute)
     vim.fn.bufload(origin)
   end
@@ -214,17 +256,25 @@ function M.file(path, opts)
   local preview = session(opts, " · " .. label)
   local changedtick
   local function update()
-    if preview.view.closed then return end
+    if preview.view.closed then
+      return
+    end
     local tick = api.nvim_buf_get_changedtick(origin)
-    if changedtick == tick then return end
+    if changedtick == tick then
+      return
+    end
     changedtick = tick
     preview:_cancel()
     preview.messages = {}
     local lines = api.nvim_buf_get_lines(origin, 0, -1, false)
     preview.source = table.concat(lines, "\n")
     local frame = preview.runtime:load(preview.source)
-    preview.source_diagnostics = function() diagnostics.publish(origin, lines, frame) end
-    if previews[origin][#previews[origin]] == preview then preview.source_diagnostics() end
+    preview.source_diagnostics = function()
+      diagnostics.publish(origin, lines, frame)
+    end
+    if previews[origin][#previews[origin]] == preview then
+      preview.source_diagnostics()
+    end
     preview.view:set_status(preview.title)
   end
   local watching = previews[origin] or {}
@@ -233,9 +283,14 @@ function M.file(path, opts)
   preview.close_source = function()
     local owner = watching[#watching] == preview
     for i, candidate in ipairs(watching) do
-      if candidate == preview then table.remove(watching, i); break end
+      if candidate == preview then
+        table.remove(watching, i)
+        break
+      end
     end
-    if #watching == 0 then previews[origin] = nil end
+    if #watching == 0 then
+      previews[origin] = nil
+    end
     if owner and api.nvim_buf_is_valid(origin) then
       if #watching > 0 then
         watching[#watching].source_diagnostics()
@@ -246,11 +301,19 @@ function M.file(path, opts)
   end
   preview.group = api.nvim_create_augroup("OpenUISource" .. preview.view.buf, { clear = true })
   api.nvim_create_autocmd({ "TextChanged", "TextChangedI", "TextChangedP" }, {
-    group = preview.group, buffer = origin, callback = update,
+    group = preview.group,
+    buffer = origin,
+    callback = update,
   })
   api.nvim_create_autocmd("BufWipeout", {
-    group = preview.group, buffer = origin, once = true,
-    callback = function() vim.schedule(function() preview:close() end) end,
+    group = preview.group,
+    buffer = origin,
+    once = true,
+    callback = function()
+      vim.schedule(function()
+        preview:close()
+      end)
+    end,
   })
   update()
   preview.view:refresh()
@@ -262,14 +325,23 @@ local function recording(path)
   assert(contents, err)
   local data = json.decode(contents)
   local chunks = type(data) == "table" and (data.chunks or data)
-  assert(json.is_array(chunks) and #chunks > 0, "Replay file must contain a nonempty JSON chunks array")
+  assert(
+    json.is_array(chunks) and #chunks > 0,
+    "Replay file must contain a nonempty JSON chunks array"
+  )
   local result = {}
   for i, chunk in ipairs(chunks) do
     local text, delay
-    if type(chunk) == "table" then text, delay = chunk.text, chunk.delay_ms else text = chunk end
+    if type(chunk) == "table" then
+      text, delay = chunk.text, chunk.delay_ms
+    else
+      text = chunk
+    end
     assert(type(text) == "string", "Missing replay chunk text at index " .. i)
-    assert(delay == nil or (type(delay) == "number" and delay >= 0 and delay < math.huge),
-      "Invalid delay_ms at index " .. i)
+    assert(
+      delay == nil or (type(delay) == "number" and delay >= 0 and delay < math.huge),
+      "Invalid delay_ms at index " .. i
+    )
     result[i] = { text = text, delay = delay }
   end
   return result
@@ -280,8 +352,10 @@ end
 ---@param opts? OpenUIOptions
 ---@return OpenUISession
 function M.replay(path, ms, opts)
-  assert(ms == nil or (type(ms) == "number" and ms >= 0 and ms < math.huge and ms % 1 == 0),
-    "Replay delay must be a nonnegative integer")
+  assert(
+    ms == nil or (type(ms) == "number" and ms >= 0 and ms < math.huge and ms % 1 == 0),
+    "Replay delay must be a nonnegative integer"
+  )
   local chunks = recording(path)
   local replay = session(opts, " · Replay")
   local active = replay:_begin(replay.title)
@@ -290,7 +364,9 @@ function M.replay(path, ms, opts)
   end
   local i = 1
   local function tick()
-    if replay.active ~= active then return end
+    if replay.active ~= active then
+      return
+    end
     repeat
       replay:_chunk(active, chunks[i].text)
       i = i + 1

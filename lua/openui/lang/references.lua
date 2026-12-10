@@ -13,7 +13,9 @@ function M.collect(expr, names, locals)
   names, locals = names or {}, locals or {}
   local tag = expr.tag
   if tag == "ref" then
-    if not locals[expr.name] then names[#names + 1] = expr.name end
+    if not locals[expr.name] then
+      names[#names + 1] = expr.name
+    end
   elseif tag == "assign" then
     names[#names + 1] = expr.name
     M.collect(expr.value, names, locals)
@@ -50,22 +52,30 @@ end
 
 function M.put(statements, order, statement)
   local name = statement.name
-  if not statements[name] then order[#order + 1] = name end
+  if not statements[name] then
+    order[#order + 1] = name
+  end
   statements[name] = statement
 end
 
 function M.roots(statements, order, entry)
   local roots = {}
-  if entry then roots[1] = entry end
+  if entry then
+    roots[1] = entry
+  end
   for _, name in ipairs(order) do
-    if statements[name].kind ~= "value" then roots[#roots + 1] = name end
+    if statements[name].kind ~= "value" then
+      roots[#roots + 1] = name
+    end
   end
   return roots
 end
 
 function M.reachable(statements, roots, reads, follow_declarations)
   local reached, unresolved, pending, active, missing = {}, {}, {}, {}, {}
-  for i = #roots, 1, -1 do pending[#pending + 1] = { roots[i] } end
+  for i = #roots, 1, -1 do
+    pending[#pending + 1] = { roots[i] }
+  end
   while #pending > 0 do
     local item = table.remove(pending)
     local name, finish = item[1], item[2]
@@ -106,7 +116,9 @@ function M.query_reads(statement, statements, reads)
       elseif target and target.kind == "query" then
         queries[name] = true
       elseif target and target.kind == "value" then
-        for _, child in ipairs(reads[name]) do pending[#pending + 1] = child end
+        for _, child in ipairs(reads[name]) do
+          pending[#pending + 1] = child
+        end
       end
     end
   end
@@ -115,12 +127,16 @@ end
 
 local function visit(start, graph)
   local pending, reached = {}, {}
-  for child in pairs(graph[start]) do pending[#pending + 1] = child end
+  for child in pairs(graph[start]) do
+    pending[#pending + 1] = child
+  end
   while #pending > 0 do
     local name = table.remove(pending)
     if not reached[name] then
       reached[name] = true
-      for child in pairs(graph[name]) do pending[#pending + 1] = child end
+      for child in pairs(graph[name]) do
+        pending[#pending + 1] = child
+      end
     end
   end
   return reached
@@ -128,9 +144,13 @@ end
 
 function M.cycles(graph, order)
   local reverse, groups, cyclic = {}, {}, {}
-  for name in pairs(graph) do reverse[name] = {} end
+  for name in pairs(graph) do
+    reverse[name] = {}
+  end
   for name, dependencies in pairs(graph) do
-    for target in pairs(dependencies) do reverse[target][name] = true end
+    for target in pairs(dependencies) do
+      reverse[target][name] = true
+    end
   end
   for _, name in ipairs(order) do
     if graph[name] and not cyclic[name] then

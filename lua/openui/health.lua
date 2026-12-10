@@ -15,7 +15,9 @@ function M.check()
   end
   local ok, library = pcall(require("openui.lang").LibrarySpec.default)
   if ok then
-    health.ok(("Bundled LibrarySpec loaded with %d components"):format(vim.tbl_count(library.components)))
+    health.ok(
+      ("Bundled LibrarySpec loaded with %d components"):format(vim.tbl_count(library.components))
+    )
   else
     health.error(tostring(library))
   end
@@ -23,7 +25,9 @@ function M.check()
   if config.api_key and config.api_key ~= "" then
     health.ok("API key configured")
   else
-    health.info("No API key configured. Set OPENUI_API_KEY, NEBIUS_API_KEY, or setup({ api_key_env = ... }) if your endpoint requires one.")
+    health.info(
+      "No API key configured. Set OPENUI_API_KEY, NEBIUS_API_KEY, or setup({ api_key_env = ... }) if your endpoint requires one."
+    )
   end
   health.info("Chat model " .. config.model)
 end

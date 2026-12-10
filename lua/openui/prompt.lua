@@ -5,26 +5,38 @@ local Library = require("openui.lang.library")
 local M = {}
 
 local function schema_type(schema)
-  if type(schema) ~= "table" then return "any" end
+  if type(schema) ~= "table" then
+    return "any"
+  end
   local ref = Library.ref_name(schema)
-  if ref then return ref end
+  if ref then
+    return ref
+  end
   local options = Library.options(schema)
   if options then
     local types = {}
-    for i, option in ipairs(options) do types[i] = schema_type(option) end
+    for i, option in ipairs(options) do
+      types[i] = schema_type(option)
+    end
     return table.concat(types, " | ")
   end
   if schema.enum then
     local literals = {}
-    for i, value in ipairs(schema.enum) do literals[i] = json.encode(value) end
+    for i, value in ipairs(schema.enum) do
+      literals[i] = json.encode(value)
+    end
     return table.concat(literals, " | ")
   end
   if schema.type == "array" then
     local item = schema_type(schema.items)
-    if item:find(" | ", 1, true) then item = "(" .. item .. ")" end
+    if item:find(" | ", 1, true) then
+      item = "(" .. item .. ")"
+    end
     return item .. "[]"
   end
-  if type(schema.type) == "table" then return table.concat(schema.type, " | ") end
+  if type(schema.type) == "table" then
+    return table.concat(schema.type, " | ")
+  end
   return schema.type or "any"
 end
 
@@ -38,7 +50,9 @@ local function signature(meta, prefix, name, definition)
       args[i] = param.name .. (required and "" or "?") .. ": " .. schema_type(param.schema)
     end
     value = name .. "(" .. table.concat(args, ", ") .. ")"
-    if definition.returns then value = value .. " → " .. schema_type(definition.returns) end
+    if definition.returns then
+      value = value .. " → " .. schema_type(definition.returns)
+    end
   end
   local line = (prefix or "") .. value
   if meta.description and meta.description ~= "" then
@@ -57,7 +71,8 @@ function M.generate(library)
     "",
     "## Syntax",
     "Write one identifier = expression statement per line. Define root first as a component"
-      .. (library.root and (" (usually " .. library.root .. ")") or "") .. ".",
+      .. (library.root and (" (usually " .. library.root .. ")") or "")
+      .. ".",
     "Pass component arguments positionally. Omit trailing optional arguments and pass null to skip an intermediate one.",
     "Use double-quoted strings, numbers, booleans, null, arrays, objects and references. Dot access on an array plucks a field.",
     "Expressions support arithmetic, comparisons, &&, ||, ! and condition ? yes : no.",
@@ -77,14 +92,18 @@ function M.generate(library)
   local other = false
   for _, name in ipairs(json.keys(library.components)) do
     if not seen[name] then
-      if not other then vim.list_extend(lines, { "", "### Other" }) end
+      if not other then
+        vim.list_extend(lines, { "", "### Other" })
+      end
       other = true
       lines[#lines + 1] = signature(metadata[name], nil, name, library.components[name])
     end
   end
   vim.list_extend(lines, { "", "## Functions" })
   local builtins = spec.builtinFunctions or Library.default().spec.builtinFunctions
-  for _, name in ipairs(json.keys(builtins)) do lines[#lines + 1] = signature(builtins[name], "@") end
+  for _, name in ipairs(json.keys(builtins)) do
+    lines[#lines + 1] = signature(builtins[name], "@")
+  end
   for _, name in ipairs(json.keys(library.functions)) do
     lines[#lines + 1] = signature((spec.functions or {})[name], "@", name, library.functions[name])
   end
@@ -97,7 +116,9 @@ function M.generate(library)
   })
   builtins = spec.builtinActions or Library.default().spec.builtinActions
   for _, name in ipairs(json.keys(builtins)) do
-    if name ~= "Run" then lines[#lines + 1] = signature(builtins[name], "- @") end
+    if name ~= "Run" then
+      lines[#lines + 1] = signature(builtins[name], "- @")
+    end
   end
   for _, name in ipairs(json.keys(library.actions)) do
     lines[#lines + 1] = signature((spec.actions or {})[name], "- @", name, library.actions[name])

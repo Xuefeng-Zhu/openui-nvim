@@ -3,7 +3,9 @@ local M = {}
 local types = {}
 
 function M.new(kind, fields)
-  if not types[kind] then types[kind] = {} end
+  if not types[kind] then
+    types[kind] = {}
+  end
   return setmetatable(fields, types[kind])
 end
 
@@ -29,8 +31,13 @@ end
 
 function M.diagnostic(source, code, message, statement, component, path, hint)
   return {
-    source = source, code = code, message = message, statementId = statement,
-    component = component, path = path ~= "" and path or nil, hint = hint,
+    source = source,
+    code = code,
+    message = message,
+    statementId = statement,
+    component = component,
+    path = path ~= "" and path or nil,
+    hint = hint,
   }
 end
 

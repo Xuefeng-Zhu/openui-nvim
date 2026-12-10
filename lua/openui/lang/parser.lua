@@ -30,16 +30,30 @@ Parser.__index = Parser
 function Parser.new(library)
   library = library or Library.default()
   return setmetatable({
-    library = library, unprefixed = library:unprefixed(), source = "", prefix = "",
-    statements = {}, order = {}, compiled = setmetatable({}, { __mode = "k" }),
+    library = library,
+    unprefixed = library:unprefixed(),
+    source = "",
+    prefix = "",
+    statements = {},
+    order = {},
+    compiled = setmetatable({}, { __mode = "k" }),
   }, Parser)
 end
 
 local function program(final, incomplete, order)
   return {
-    statements = {}, entry = nil, errors = json.array(), unresolved = json.array(),
-    orphans = json.array(), order = json.array(order), incomplete = incomplete, final = final,
-    state_names = {}, query_deps = {}, state_reads = {}, cyclic_queries = {},
+    statements = {},
+    entry = nil,
+    errors = json.array(),
+    unresolved = json.array(),
+    orphans = json.array(),
+    order = json.array(order),
+    incomplete = incomplete,
+    final = final,
+    state_names = {},
+    query_deps = {},
+    state_reads = {},
+    cyclic_queries = {},
   }
 end
 
@@ -47,11 +61,17 @@ local function static_non_component(entry, statements)
   local seen = {}
   while statements[entry] do
     local stmt = statements[entry]
-    if stmt.kind ~= "value" then return entry == "root" end
+    if stmt.kind ~= "value" then
+      return entry == "root"
+    end
     local tag = stmt.value.tag
-    if tag ~= "ref" then return tag == "literal" or tag == "array" or tag == "object" end
+    if tag ~= "ref" then
+      return tag == "literal" or tag == "array" or tag == "object"
+    end
     seen[entry], entry = true, stmt.value.name
-    if refs.is_state(entry) or seen[entry] then return false end
+    if refs.is_state(entry) or seen[entry] then
+      return false
+    end
   end
   return true
 end
@@ -63,31 +83,46 @@ function Parser:build(statements, order, final, incomplete, has_text)
   for _, name in ipairs(order) do
     local stmt = statements[name]
     local value = stmt.value
-    if not entry and stmt.kind == "value" and value.tag == "call"
-      and not value.prefixed and value.name == self.library.root then
+    if
+      not entry
+      and stmt.kind == "value"
+      and value.tag == "call"
+      and not value.prefixed
+      and value.name == self.library.root
+    then
       entry = name
     end
     local cached = self.compiled[stmt]
     reads[name] = cached and cached.reads or refs.collect(value)
-    if stmt.kind == "state" then output.state_names[name] = true end
+    if stmt.kind == "state" then
+      output.state_names[name] = true
+    end
     for _, ref in ipairs(reads[name]) do
-      if refs.is_state(ref) then output.state_names[ref] = true end
+      if refs.is_state(ref) then
+        output.state_names[ref] = true
+      end
     end
   end
   output.entry = entry
-  local reached, unresolved = refs.reachable(statements, refs.roots(statements, order, entry), reads)
+  local reached, unresolved =
+    refs.reachable(statements, refs.roots(statements, order, entry), reads)
   output.unresolved = json.array(unresolved)
   for _, name in ipairs(order) do
     if statements[name].kind == "query" then
-      output.query_deps[name], output.state_reads[name] = refs.query_reads(statements[name],
-        statements, reads)
+      output.query_deps[name], output.state_reads[name] =
+        refs.query_reads(statements[name], statements, reads)
     end
   end
   local groups, cyclic = refs.cycles(output.query_deps, order)
   output.cyclic_queries = cyclic
   for _, group in ipairs(groups) do
-    output.errors[#output.errors + 1] = model.diagnostic("parser", "query-cycle",
-      "Cyclic query dependencies: " .. table.concat(group, ", "), group[1], "Query")
+    output.errors[#output.errors + 1] = model.diagnostic(
+      "parser",
+      "query-cycle",
+      "Cyclic query dependencies: " .. table.concat(group, ", "),
+      group[1],
+      "Query"
+    )
   end
   for _, name in ipairs(order) do
     local stmt = statements[name]
@@ -100,7 +135,9 @@ function Parser:build(statements, order, final, incomplete, has_text)
     end
     output.statements[name] = cached[stage].statement
     if reached[name] then
-      for _, err in ipairs(cached[stage].errors) do output.errors[#output.errors + 1] = err end
+      for _, err in ipairs(cached[stage].errors) do
+        output.errors[#output.errors + 1] = err
+      end
     elseif entry then
       output.orphans[#output.orphans + 1] = name
     end
@@ -114,7 +151,9 @@ function Parser:build(statements, order, final, incomplete, has_text)
     elseif static_non_component(entry, output.statements) then
       diagnostic = model.diagnostic("parser", "no-root", "Entry is not a component", entry)
     end
-    if diagnostic then output.errors[#output.errors + 1] = diagnostic end
+    if diagnostic then
+      output.errors[#output.errors + 1] = diagnostic
+    end
   end
   return output
 end
@@ -130,9 +169,13 @@ function Parser:update(final)
   end
   local frame = syntax.scan(tail, self.unprefixed)
   self.prefix = source:sub(1, offset + frame.consumed)
-  for _, stmt in ipairs(frame.completed) do refs.put(self.statements, self.order, stmt) end
+  for _, stmt in ipairs(frame.completed) do
+    refs.put(self.statements, self.order, stmt)
+  end
   local current, order = {}, {}
-  for i, name in ipairs(self.order) do current[name], order[i] = self.statements[name], name end
+  for i, name in ipairs(self.order) do
+    current[name], order[i] = self.statements[name], name
+  end
   local pending = frame.tail
   if pending and (final or not frame.incomplete or not current[pending.name]) then
     refs.put(current, order, pending)
@@ -142,7 +185,9 @@ end
 
 function Parser:snapshot(final)
   local ok, result = pcall(self.update, self, final)
-  if ok then return result end
+  if ok then
+    return result
+  end
   local failed = program(final, false, {})
   failed.errors[1] = model.diagnostic("parser", "parse-exception", tostring(result))
   return failed
@@ -162,7 +207,9 @@ end
 ---Finalize the current stream, implicitly closing a truncated tail.
 ---@return OpenUIProgram
 function Parser:finish()
-  if not self.finished then self.finished = self:snapshot(true) end
+  if not self.finished then
+    self.finished = self:snapshot(true)
+  end
   return self.finished
 end
 

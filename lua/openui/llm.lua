@@ -36,7 +36,9 @@ function M.decoder(emit)
   local tail, data = "", {}
   local function line(text)
     if text == "" then
-      if #data > 0 then emit(table.concat(data, "\n")) end
+      if #data > 0 then
+        emit(table.concat(data, "\n"))
+      end
       data = {}
     elseif text:match("^data:") then
       data[#data + 1] = (text:sub(6):gsub("^ ", ""))
@@ -47,13 +49,17 @@ function M.decoder(emit)
     local from = 1
     while true do
       local stop = source:find("[\r\n]", from)
-      if not stop or (chunk and stop == #source and source:sub(stop, stop) == "\r") then break end
+      if not stop or (chunk and stop == #source and source:sub(stop, stop) == "\r") then
+        break
+      end
       line(source:sub(from, stop - 1))
       from = stop + (source:sub(stop, stop + 1) == "\r\n" and 2 or 1)
     end
     tail = source:sub(from)
     if not chunk then
-      if tail ~= "" then line(tail) end
+      if tail ~= "" then
+        line(tail)
+      end
       line("")
     end
   end
@@ -71,16 +77,22 @@ end
 function M.stream(config, messages, on_chunk, on_done)
   config = M.resolve(config)
   local payload = vim.json.encode({
-    model = config.model, stream = true, messages = messages, max_tokens = config.max_tokens,
+    model = config.model,
+    stream = true,
+    messages = messages,
+    max_tokens = config.max_tokens,
   })
   local curl_config = { "data-binary = " .. quoted(payload) }
   if config.api_key and config.api_key ~= "" then
     assert(not config.api_key:find("%c"), "Invalid control character in OpenUI API key")
-    curl_config[#curl_config + 1] = "header = " .. quoted("Authorization: Bearer " .. config.api_key)
+    curl_config[#curl_config + 1] = "header = "
+      .. quoted("Authorization: Bearer " .. config.api_key)
   end
   local cancelled, received, finished, failure = false, false, false, nil
   local feed = M.decoder(function(data)
-    if cancelled or failure then return end
+    if cancelled or failure then
+      return
+    end
     if vim.trim(data) == "[DONE]" then
       finished = true
       return
@@ -105,7 +117,9 @@ function M.stream(config, messages, on_chunk, on_done)
         local reason = choice.finish_reason
         if type(reason) == "string" then
           finished = true
-          if reason ~= "stop" then failure = "Completion ended with " .. reason end
+          if reason ~= "stop" then
+            failure = "Completion ended with " .. reason
+          end
         end
       end
     end
@@ -115,18 +129,38 @@ function M.stream(config, messages, on_chunk, on_done)
     scheduled = false
     local chunks = pending
     pending = {}
-    if cancelled then return end
-    for _, chunk in ipairs(chunks) do feed(chunk) end
+    if cancelled then
+      return
+    end
+    for _, chunk in ipairs(chunks) do
+      feed(chunk)
+    end
   end
   local ok, process = pcall(vim.system, {
-    "curl", "--disable", "-N", "--silent", "--show-error", "--fail-with-body",
-    "--proto", "=http,https", "--max-time", tostring(config.timeout),
-    "--header", "Accept: text/event-stream", "--header", "Content-Type: application/json",
-    "--config", "-", "--url", config.base_url:gsub("/+$", "") .. "/chat/completions",
+    "curl",
+    "--disable",
+    "-N",
+    "--silent",
+    "--show-error",
+    "--fail-with-body",
+    "--proto",
+    "=http,https",
+    "--max-time",
+    tostring(config.timeout),
+    "--header",
+    "Accept: text/event-stream",
+    "--header",
+    "Content-Type: application/json",
+    "--config",
+    "-",
+    "--url",
+    config.base_url:gsub("/+$", "") .. "/chat/completions",
   }, {
     stdin = table.concat(curl_config, "\n") .. "\n",
     stdout = function(err, chunk)
-      if err then failure = tostring(err) end
+      if err then
+        failure = tostring(err)
+      end
       if chunk then
         pending[#pending + 1] = chunk
         if not scheduled then
@@ -137,7 +171,9 @@ function M.stream(config, messages, on_chunk, on_done)
     end,
   }, function(result)
     vim.schedule(function()
-      if cancelled then return end
+      if cancelled then
+        return
+      end
       drain()
       feed(nil)
       if result.code ~= 0 then
@@ -152,12 +188,16 @@ function M.stream(config, messages, on_chunk, on_done)
   end)
   if not ok then
     vim.schedule(function()
-      if not cancelled then on_done(tostring(process)) end
+      if not cancelled then
+        on_done(tostring(process))
+      end
     end)
   end
   return function()
     cancelled = true
-    if ok and not process:is_closing() then process:kill(15) end
+    if ok and not process:is_closing() then
+      process:kill(15)
+    end
   end
 end
 

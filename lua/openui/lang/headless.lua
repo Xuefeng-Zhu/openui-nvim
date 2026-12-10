@@ -9,8 +9,12 @@ function M.replay(program, library, steps, options)
   options = options or {}
   local events, calls, tools = json.array(), json.array(), {}
   local runtime = Runtime.new(library, {
-    functions = options.functions, state = options.state, tools = tools,
-    on_event = function(event) events[#events + 1] = event end,
+    functions = options.functions,
+    state = options.state,
+    tools = tools,
+    on_event = function(event)
+      events[#events + 1] = event
+    end,
   })
   local function register(step)
     tools[step.tool] = function(args)
@@ -19,7 +23,10 @@ function M.replay(program, library, steps, options)
     end
   end
   local i = 1
-  while steps[i] and steps[i].tool do register(steps[i]); i = i + 1 end
+  while steps[i] and steps[i].tool do
+    register(steps[i])
+    i = i + 1
+  end
   runtime:load(program)
   runtime:start()
   for j = i, #steps do

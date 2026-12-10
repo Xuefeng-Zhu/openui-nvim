@@ -6,13 +6,20 @@ local lang = require("openui").lang
 local json = require("openui.lang.json")
 local parser = lang.StreamingParser.new()
 local runtime = lang.Runtime.new(nil, {
-  on_event = function(event) print(json.encode(event)) end,
+  on_event = function(event)
+    print(json.encode(event))
+  end,
 })
 
 runtime:subscribe(function(frame)
   if frame.root then
-    print(("%s %s (%d unresolved)"):format(frame.program.final and "Final" or "Stream",
-      frame.root.type, #frame.program.unresolved))
+    print(
+      ("%s %s (%d unresolved)"):format(
+        frame.program.final and "Final" or "Stream",
+        frame.root.type,
+        #frame.program.unresolved
+      )
+    )
   end
 end)
 runtime:start()

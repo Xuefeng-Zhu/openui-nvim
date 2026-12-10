@@ -2,15 +2,15 @@ local json = require("openui.lang.json")
 
 local M = {}
 local name_pattern = "^[$@]?[A-Za-z_][A-Za-z0-9_]*"
-local operators = { ["=="] = true, ["!="] = true, [">="] = true, ["<="] = true,
-  ["&&"] = true, ["||"] = true }
+local operators =
+  { ["=="] = true, ["!="] = true, [">="] = true, ["<="] = true, ["&&"] = true, ["||"] = true }
 local punctuation = "=><+-*/%!?:.,()[]{}&|"
 local literals = { ["true"] = true, ["false"] = false, ["null"] = json.null }
-local value_tokens = { name = true, state = true, literal = true, number = true,
-  [")"] = true, ["]"] = true }
+local value_tokens =
+  { name = true, state = true, literal = true, number = true, [")"] = true, ["]"] = true }
 local escapes = { n = "\n", t = "\t", ["\\"] = "\\", ["'"] = "'" }
-local json_escapes = { n = "\n", t = "\t", ["\\"] = "\\", ['"'] = '"',
-  ["/"] = "/", r = "\r", b = "\b", f = "\f" }
+local json_escapes =
+  { n = "\n", t = "\t", ["\\"] = "\\", ['"'] = '"', ["/"] = "/", r = "\r", b = "\b", f = "\f" }
 
 ---@class OpenUIToken
 ---@field kind string
@@ -23,13 +23,17 @@ local function quoted(source, start, quote)
   while i <= #source do
     local char = source:sub(i, i)
     i = i + 1
-    if char == quote then return table.concat(parts), i, false end
+    if char == quote then
+      return table.concat(parts), i, false
+    end
     if char == "\\" and i <= #source then
       char = source:sub(i, i)
       i = i + 1
       if quote == '"' and char == "u" then
         local unicode, stop = json.unicode_escape(source, i)
-        if unicode then char, i = unicode, stop end
+        if unicode then
+          char, i = unicode, stop
+        end
       else
         char = (quote == '"' and json_escapes or escapes)[char] or char
       end
@@ -83,11 +87,15 @@ function M.lex(source)
         local pair = source:sub(i, i + 1)
         kind = operators[pair] and pair or char
         stop = i + #kind
-        if kind == "&" or kind == "|" then kind = kind .. kind end
+        if kind == "&" or kind == "|" then
+          kind = kind .. kind
+        end
         value = kind
       end
     end
-    if kind then tokens[#tokens + 1] = { kind = kind, value = value, start = i, stop = stop } end
+    if kind then
+      tokens[#tokens + 1] = { kind = kind, value = value, start = i, stop = stop }
+    end
     i = stop or (i + 1)
   end
   return tokens, open_string

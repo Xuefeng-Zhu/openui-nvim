@@ -1,9 +1,13 @@
-if vim.g.loaded_openui then return end
+if vim.g.loaded_openui then
+  return
+end
 vim.g.loaded_openui = true
 
 local function run(action, ...)
   local ok, err = pcall(require("openui")[action], ...)
-  if not ok then vim.notify(tostring(err), vim.log.levels.ERROR, { title = "OpenUI" }) end
+  if not ok then
+    vim.notify(tostring(err), vim.log.levels.ERROR, { title = "OpenUI" })
+  end
 end
 
 vim.api.nvim_create_user_command("OpenUI", function(cmd)
@@ -23,7 +27,9 @@ vim.api.nvim_create_user_command("OpenUIReplay", function(cmd)
 end, {
   nargs = "+",
   complete = function(lead, line)
-    if #vim.split(vim.trim(line), "%s+") <= 2 then return vim.fn.getcompletion(lead, "file") end
+    if #vim.split(vim.trim(line), "%s+") <= 2 then
+      return vim.fn.getcompletion(lead, "file")
+    end
     return {}
   end,
   desc = "Replay a recorded OpenUI stream",

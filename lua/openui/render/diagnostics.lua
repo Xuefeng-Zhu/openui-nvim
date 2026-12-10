@@ -22,7 +22,8 @@ function M.publish(buf, lines, frame)
       diagnostics[#diagnostics + 1] = vim.tbl_extend("force", {
         lnum = 0,
         col = 0,
-        severity = err.severity == "warning" and vim.diagnostic.severity.WARN or vim.diagnostic.severity.ERROR,
+        severity = err.severity == "warning" and vim.diagnostic.severity.WARN
+          or vim.diagnostic.severity.ERROR,
         message = err.message,
         source = "OpenUI",
         code = err.code,

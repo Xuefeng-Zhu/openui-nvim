@@ -8,7 +8,10 @@ local View = require("openui.render")
 local M = {}
 
 local function equal(actual, expected)
-  assert(json.equal(actual, expected), ("expected %s\nactual   %s"):format(json.encode(expected), json.encode(actual)))
+  assert(
+    json.equal(actual, expected),
+    ("expected %s\nactual   %s"):format(json.encode(expected), json.encode(actual))
+  )
 end
 
 local function lines(view)
@@ -76,7 +79,9 @@ local function interaction(root, path)
   local fixture = json.load(directory .. "/interactions.json")
   local events = {}
   local runtime = lang.Runtime.new(lang.LibrarySpec.load(root .. "/library.json"), {
-    on_event = function(event) events[#events + 1] = event end,
+    on_event = function(event)
+      events[#events + 1] = event
+    end,
   })
   runtime:load(assert(json.read(directory .. "/input.oui")))
   local view = View.new(runtime)
@@ -85,7 +90,9 @@ local function interaction(root, path)
       local name, value = unpack(step.type)
       focus(view, name)
       local input = vim.ui.input
-      vim.ui.input = function(_, callback) callback(value) end
+      vim.ui.input = function(_, callback)
+        callback(value)
+      end
       local ok, err = pcall(key, "<CR>")
       vim.ui.input = input
       assert(ok, err)
@@ -97,17 +104,27 @@ local function interaction(root, path)
   end
   equal(#events, #fixture.expected.events)
   for i, expected in ipairs(fixture.expected.events) do
-    for name, value in pairs(expected) do equal(events[i][name], value) end
+    for name, value in pairs(expected) do
+      equal(events[i][name], value)
+    end
   end
-  for name, value in pairs(fixture.expected.state or {}) do equal(runtime.state[name], value) end
-  if path:match("binding") then assert(content(view):find("You typed: late", 1, true)) end
+  for name, value in pairs(fixture.expected.state or {}) do
+    equal(runtime.state[name], value)
+  end
+  if path:match("binding") then
+    assert(content(view):find("You typed: late", 1, true))
+  end
   key("q")
   assert(view.closed)
 end
 
 local function validation()
   local events = {}
-  local rt = lang.Runtime.new(nil, { on_event = function(event) events[#events + 1] = event end })
+  local rt = lang.Runtime.new(nil, {
+    on_event = function(event)
+      events[#events + 1] = event
+    end,
+  })
   rt:load([[
 root = Form("contact", Buttons([send]), [FormControl("Email", email)])
 email = Input("email", "Email", "email", {required: true, email: true})
@@ -125,7 +142,9 @@ send = Button("Send", @ToAssistant("Send"))
   key("<S-Tab>")
   equal(view.focus, 1)
   local previous = vim.ui.input
-  vim.ui.input = function(_, callback) callback("a@b.co") end
+  vim.ui.input = function(_, callback)
+    callback("a@b.co")
+  end
   local ok, err = pcall(key, "<CR>")
   vim.ui.input = previous
   assert(ok, err)
@@ -138,7 +157,11 @@ end
 
 local function all_validation_rules()
   local events = {}
-  local runtime = lang.Runtime.new(nil, { on_event = function(event) events[#events + 1] = event end })
+  local runtime = lang.Runtime.new(nil, {
+    on_event = function(event)
+      events[#events + 1] = event
+    end,
+  })
   local cases = {
     { "required", true, "", "ok" },
     { "email", true, "invalid", "a@b.co" },
@@ -156,10 +179,16 @@ local function all_validation_rules()
     local id = "field" .. i
     fields[i] = ('FormControl("%s", %s)'):format(rule, id)
     declarations[i] = ('%s = Input("%s", "", "text", {%s: %s}, %s)'):format(
-      id, rule, rule, json.encode(argument), json.encode(invalid))
+      id,
+      rule,
+      rule,
+      json.encode(argument),
+      json.encode(invalid)
+    )
   end
-  local source = ('root = Form("fields", Buttons([send]), [%s])\n'):format(table.concat(fields, ", "))
-    .. 'send = Button("Send", @ToAssistant("Submit"))\n' .. table.concat(declarations, "\n")
+  local source = ('root = Form("fields", Buttons([send]), [%s])\n'):format(
+    table.concat(fields, ", ")
+  ) .. 'send = Button("Send", @ToAssistant("Submit"))\n' .. table.concat(declarations, "\n")
   runtime:load(source)
   local view = View.new(runtime)
   focus(view, "send")
@@ -170,7 +199,9 @@ local function all_validation_rules()
   local input = vim.ui.input
   local ok, err = xpcall(function()
     for i, case in ipairs(cases) do
-      vim.ui.input = function(_, callback) callback(case[4]) end
+      vim.ui.input = function(_, callback)
+        callback(case[4])
+      end
       focus(view, "field" .. i)
       key("<CR>")
     end
@@ -204,7 +235,12 @@ button = Button("Save")
   equal(view.controls[view.focus].label, "Save")
   vim.cmd.OpenUIDescribe()
   local description = table.concat(api.nvim_buf_get_lines(0, 0, -1, false), "\n")
-  for _, label in ipairs({ "Focused: Save", "Contact address, empty", "Warning: Review", "Weather station" }) do
+  for _, label in ipairs({
+    "Focused: Save",
+    "Contact address, empty",
+    "Warning: Review",
+    "Weather station",
+  }) do
     assert(description:find(label, 1, true), description)
   end
   assert(not description:find("╭", 1, true))
@@ -224,7 +260,9 @@ tail = TextContent("Tail", "small")
   local view = View.new(runtime, { max_height = 3 })
   local function mark_id(highlight)
     for _, mark in ipairs(marks(view)) do
-      if mark[4].hl_group == highlight then return mark[1], mark[2] end
+      if mark[4].hl_group == highlight then
+        return mark[1], mark[2]
+      end
     end
   end
   local before, row = mark_id("OpenUIMuted")
@@ -233,7 +271,9 @@ tail = TextContent("Tail", "small")
   local cursor_line = api.nvim_win_get_cursor(view.win)[1]
   runtime:load(parser:push('missing = TextContent("New\\nLine")\n'))
   assert(not content(view):find("New", 1, true), "painted before throttle")
-  assert(vim.wait(400, function() return content(view):find("New", 1, true) ~= nil end, 10))
+  assert(vim.wait(400, function()
+    return content(view):find("New", 1, true) ~= nil
+  end, 10))
   local after, moved = mark_id("OpenUIMuted")
   equal(after, before)
   equal(moved, row + 2)
@@ -257,7 +297,9 @@ field = Input("name", "", "text", null, $value)
   local function id_at(fragment, hl)
     for _, mark in ipairs(marks(view)) do
       local line = lines(view)[mark[2] + 1]
-      if mark[4].hl_group == hl and line:find(fragment, 1, true) then return mark[1] end
+      if mark[4].hl_group == hl and line:find(fragment, 1, true) then
+        return mark[1]
+      end
     end
     error("No region for " .. fragment)
   end
@@ -272,11 +314,15 @@ tail = TextContent("After")
   view:refresh()
   focus(view, "field")
   local input = vim.ui.input
-  vim.ui.input = function(_, done) done("Edited") end
+  vim.ui.input = function(_, done)
+    done("Edited")
+  end
   key("<CR>")
   vim.ui.input = input
   equal(id_at("Edited", "OpenUIInput"), field_mark)
-  runtime:load(first .. 'leading = TextContent("Changed before")\ntail = TextContent("Changed after")')
+  runtime:load(
+    first .. 'leading = TextContent("Changed before")\ntail = TextContent("Changed after")'
+  )
   view:refresh()
   equal(id_at("Edited", "OpenUIInput"), field_mark)
   equal(view.controls[view.focus].key:match("/field#%d+$"), "/field#1")
@@ -328,8 +374,12 @@ end
 local function tools_in_float()
   local requests = {}
   local provider = {
-    names = function() return { "read", "save" } end,
-    call = function(_, name, _, done) requests[name] = done end,
+    names = function()
+      return { "read", "save" }
+    end,
+    call = function(_, name, _, done)
+      requests[name] = done
+    end,
   }
   local runtime = lang.Runtime.new(nil, { tools = provider })
   runtime:load([[
@@ -404,8 +454,12 @@ $level = [1]
   local view = View.new(runtime)
   assert(content(view):find("[ Alpha ▾ ]", 1, true))
   local select, input = vim.ui.select, vim.ui.input
-  vim.ui.select = function(items, _, done) done(items[2]) end
-  vim.ui.input = function(_, done) done("24") end
+  vim.ui.select = function(items, _, done)
+    done(items[2])
+  end
+  vim.ui.input = function(_, done)
+    done("24")
+  end
   local ok, err = xpcall(function()
     focus(view, "mode")
     key("<CR>")
@@ -416,7 +470,9 @@ $level = [1]
     focus(view, "level/1")
     key("<CR>")
     equal(runtime.state["$level"], { 1 })
-    vim.ui.select = function(items, _, done) done(items[4]) end
+    vim.ui.select = function(items, _, done)
+      done(items[4])
+    end
     key("<CR>")
     equal(runtime.state["$level"], { 3 })
     focus(view, "table/row/1")
@@ -436,11 +492,15 @@ local function file_and_replay(root)
   assert(content(preview.view):find("Before", 1, true))
   api.nvim_buf_set_lines(origin, 0, -1, false, { 'root = TextContent("After")' })
   api.nvim_exec_autocmds("TextChanged", { buffer = origin })
-  assert(vim.wait(350, function() return content(preview.view):find("After", 1, true) ~= nil end, 10))
+  assert(vim.wait(350, function()
+    return content(preview.view):find("After", 1, true) ~= nil
+  end, 10))
   preview:close()
   local replay = chat.replay(root .. "/../../../examples/observatory.stream.json", 0)
   assert(replay.view.title:find("Replay", 1, true))
-  assert(vim.wait(500, function() return replay.runtime.program.final end, 10))
+  assert(vim.wait(500, function()
+    return replay.runtime.program.final
+  end, 10))
   assert(content(replay.view):find("Observatory Status", 1, true))
   assert(replay.view.title:find("Replay complete", 1, true))
   replay:close()
@@ -451,8 +511,12 @@ local function source_diagnostics(root)
   local source = api.nvim_create_buf(false, true)
   api.nvim_set_current_buf(source)
   api.nvim_buf_set_lines(source, 0, -1, false, {
-    "An OpenUI program.", "```openui", "root = Card([bad, good])",
-    '  bad = UnknownWidget("Broken") # comment', 'good = TextContent("Visible")', "```",
+    "An OpenUI program.",
+    "```openui",
+    "root = Card([bad, good])",
+    '  bad = UnknownWidget("Broken") # comment',
+    'good = TextContent("Visible")',
+    "```",
   })
   dofile(root .. "/../../../plugin/openui.lua")
   vim.cmd.OpenUIFile()
@@ -477,23 +541,32 @@ local function live_patch(root)
   local source_buf = api.nvim_create_buf(false, true)
   api.nvim_set_current_buf(source_buf)
   api.nvim_buf_set_lines(source_buf, 0, -1, false, {
-    'root = Stack([headline, field, data, button])',
+    "root = Stack([headline, field, data, button])",
     '$value = "Default"',
     '$keep = "Unused state"',
     'headline = TextContent("Before")',
     'field = Input("name", "", "text", null, $value)',
-    'data = TextContent(query.text)',
+    "data = TextContent(query.text)",
     'query = Query("read", args, {})',
-    'args = {id: 1}',
+    "args = {id: 1}",
     'button = Button("Save", @Run(save))',
     'save = Mutation("write", args)',
     'unused = Query("unused", {}, {})',
   })
   local runs = 0
-  local session = chat.file(nil, { runtime = { tools = {
-    read = function() runs = runs + 1; return { text = "Query result" } end,
-    unused = function() return {} end,
-  } } })
+  local session = chat.file(nil, {
+    runtime = {
+      tools = {
+        read = function()
+          runs = runs + 1
+          return { text = "Query result" }
+        end,
+        unused = function()
+          return {}
+        end,
+      },
+    },
+  })
   local view = session.view
   local win, buf = view.win, view.buf
   session.runtime:set_state("$value", "Typed")
@@ -501,25 +574,35 @@ local function live_patch(root)
   focus(view, "field")
   local id
   for _, mark in ipairs(marks(view)) do
-    if mark[4].hl_group == "OpenUIInput" then id = mark[1] end
+    if mark[4].hl_group == "OpenUIInput" then
+      id = mark[1]
+    end
   end
   assert(id)
   local file = vim.fn.tempname()
   vim.fn.writefile({
     "Some prose.",
-    '```openui',
+    "```openui",
     'headline = TextContent("After")',
     'headline = TextContent("Final")',
-    '$value = null',
+    "$value = null",
     'data = TextContent("Cut off',
-    '```',
+    "```",
   }, file)
   dofile(root .. "/../../../plugin/openui.lua")
   vim.cmd.OpenUIPatch(file)
   vim.fn.delete(file)
   local program = session.runtime.program
   equal(program.order, {
-    "root", "$keep", "headline", "field", "data", "query", "args", "button", "save",
+    "root",
+    "$keep",
+    "headline",
+    "field",
+    "data",
+    "query",
+    "args",
+    "button",
+    "save",
   })
   assert(content(view):find("Final", 1, true))
   assert(content(view):find("Query result", 1, true))
@@ -537,7 +620,11 @@ end
 local function custom_library(root)
   local openui = require("openui")
   local called, observed
-  openui.setup({ on_action = function(event) observed = event end })
+  openui.setup({
+    on_action = function(event)
+      observed = event
+    end,
+  })
   openui.register_action("RecordNote", {
     schema = {
       type = "object",
@@ -545,7 +632,9 @@ local function custom_library(root)
       required = { "text" },
     },
     order = { "text", "flag" },
-    handler = function(event, session) called = { event = event, session = session } end,
+    handler = function(event, session)
+      called = { event = event, session = session }
+    end,
   })
   openui.register_component("NoteCard", {
     props = {
@@ -582,7 +671,13 @@ local function custom_library(root)
   assert(called.session == session and observed == called.event)
 
   local prompt = openui.system_prompt()
-  assert(prompt:find("NoteCard(title: string, children: TextContent[], action?: ActionExpression)", 1, true))
+  assert(
+    prompt:find(
+      "NoteCard(title: string, children: TextContent[], action?: ActionExpression)",
+      1,
+      true
+    )
+  )
   assert(prompt:find("@RecordNote(text: string, flag?: boolean)", 1, true))
   equal(prompt, llm.system_prompt(session.runtime.library))
   dofile(root .. "/../../../plugin/openui.lua")
@@ -603,54 +698,93 @@ local function conversation()
     messages[#messages + 1] = input
     vim.schedule(function()
       if #messages == 1 then
-        chunk('root = Stack([more, docs])\nmore = Button("More", @ToAssistant("Details", {"page": 2}))\n')
+        chunk(
+          'root = Stack([more, docs])\nmore = Button("More", @ToAssistant("Details", {"page": 2}))\n'
+        )
         chunk('docs = Button("Docs", @OpenUrl("https://openui.com"))')
       else
         chunk('root = TextContent("Follow-up")')
       end
       done()
     end)
-    return function() cancelled = true end
+    return function()
+      cancelled = true
+    end
   end
-  vim.ui.open = function(target) url = target end
+  vim.ui.open = function(target)
+    url = target
+  end
   local ok, err = xpcall(function()
     session = chat.open("Show UI")
     local window = session.view.win
-    assert(vim.wait(250, function() return #session.messages == 2 end, 10))
+    assert(vim.wait(250, function()
+      return #session.messages == 2
+    end, 10))
     focus(session.view, "docs")
     key("<CR>")
     equal(url, "https://openui.com")
     focus(session.view, "more")
     key("<CR>")
-    assert(vim.wait(250, function() return #session.messages == 4 end, 10))
+    assert(vim.wait(250, function()
+      return #session.messages == 4
+    end, 10))
     equal(session.view.win, window)
     assert(content(session.view):find("Follow-up", 1, true))
     equal(messages[2][2].content, "Show UI")
-    equal(messages[2][4].content, 'Details\ncontext and form values = ["User clicked: Details",{},{"page":2}]')
+    equal(
+      messages[2][4].content,
+      'Details\ncontext and form values = ["User clicked: Details",{},{"page":2}]'
+    )
     session:ask("Cancel this")
     session:close()
     assert(cancelled)
   end, debug.traceback)
-  if session then session:close() end
+  if session then
+    session:close()
+  end
   llm.stream, vim.ui.open = before, open
   assert(ok, err)
 end
 
 local function sse()
   local output = {}
-  local feed = llm.decoder(function(event) output[#output + 1] = event end)
+  local feed = llm.decoder(function(event)
+    output[#output + 1] = event
+  end)
   local source = ": comment\r\ndata: first\r\ndata: second\r\n\r\ndata: [DONE]\n\n"
-  for i = 1, #source do feed(source:sub(i, i)) end
+  for i = 1, #source do
+    feed(source:sub(i, i))
+  end
   feed(nil)
   equal(output, { "first\nsecond", "[DONE]" })
 end
 
 function M.run(root)
   local cases = {
-    { "snapshot and mapping", function() snapshot(root) end },
-    { "button actions", function() interaction(root, "actions/002-one-action") end },
-    { "form event", function() interaction(root, "state/003-form-scope") end },
-    { "two-way binding", function() interaction(root, "state/002-binding-two-way") end },
+    {
+      "snapshot and mapping",
+      function()
+        snapshot(root)
+      end,
+    },
+    {
+      "button actions",
+      function()
+        interaction(root, "actions/002-one-action")
+      end,
+    },
+    {
+      "form event",
+      function()
+        interaction(root, "state/003-form-scope")
+      end,
+    },
+    {
+      "two-way binding",
+      function()
+        interaction(root, "state/002-binding-two-way")
+      end,
+    },
     { "validation and keyboard focus", validation },
     { "streaming diff and cursor", streaming },
     { "stable regions across streaming and edits", stable_regions },
@@ -660,10 +794,30 @@ function M.run(root)
     { "query and mutation lifecycle with keyboard retry", tools_in_float },
     { "panels and unknown components", panels_and_unknown },
     { "choices, switches, slider and table edits", choices_and_table },
-    { "source diagnostics and float count", function() source_diagnostics(root) end },
-    { "completed patch updates an open float", function() live_patch(root) end },
-    { "custom component, registered action and active prompt", function() custom_library(root) end },
-    { "file updates and replay", function() file_and_replay(root) end },
+    {
+      "source diagnostics and float count",
+      function()
+        source_diagnostics(root)
+      end,
+    },
+    {
+      "completed patch updates an open float",
+      function()
+        live_patch(root)
+      end,
+    },
+    {
+      "custom component, registered action and active prompt",
+      function()
+        custom_library(root)
+      end,
+    },
+    {
+      "file updates and replay",
+      function()
+        file_and_replay(root)
+      end,
+    },
     { "follow-up and URLs", conversation },
     { "SSE decoding", sse },
   }

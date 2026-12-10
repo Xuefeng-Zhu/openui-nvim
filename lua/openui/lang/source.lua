@@ -21,13 +21,14 @@ function M.content(source, final)
   for line in lines(source) do
     if line ~= "" then
       local text = line:gsub("\r?\n$", "")
-      local marker = text:match("^%]%]>openui:([a-z]+)$")
-        or text:match("^%]%]>openui:([a-z]+)%?")
+      local marker = text:match("^%]%]>openui:([a-z]+)$") or text:match("^%]%]>openui:([a-z]+)%?")
       local at = text:find(content_marker .. "?", 1, true)
       if not at and text:sub(-#content_marker) == content_marker then
         at = #text - #content_marker + 1
       end
-      if at then marker = "content" end
+      if at then
+        marker = "content"
+      end
       local trailing = not final and line:sub(-1) ~= "\n"
       if marker and not trailing then
         if marker == "content" then
@@ -54,7 +55,9 @@ function M.content(source, final)
 end
 
 local function fence_quote(line, quote, allow)
-  if not quote and not allow then return nil end
+  if not quote and not allow then
+    return nil
+  end
   local i = 1
   while i <= #line do
     local char = line:sub(i, i)
@@ -78,12 +81,20 @@ local function strip_comments(source)
   local parts, start, i, quote = {}, 1, 1, nil
   while i <= #source do
     local offset = source:find("['\"/#]", i)
-    if quote then offset = source:find("[\\\\" .. quote .. "]", i) end
-    if not offset then break end
+    if quote then
+      offset = source:find("[\\\\" .. quote .. "]", i)
+    end
+    if not offset then
+      break
+    end
     local char = source:sub(offset, offset)
     i = offset + 1
     if quote then
-      if char == "\\" then i = i + 1 else quote = nil end
+      if char == "\\" then
+        i = i + 1
+      else
+        quote = nil
+      end
     elseif char == '"' or char == "'" then
       quote = char
     elseif char == "#" or source:sub(offset, offset + 1) == "//" then
@@ -107,8 +118,11 @@ function M.prepare(source, final)
       else
         local rest = stripped:sub(4):gsub("^[ \t]*", "")
         local tag, pos = rest:match("^([%w_+-]+)()")
-        if tag and not M.header(rest) and
-          (rest:sub(pos, pos) == "" or rest:sub(pos, pos):match("%s")) then
+        if
+          tag
+          and not M.header(rest)
+          and (rest:sub(pos, pos) == "" or rest:sub(pos, pos):match("%s"))
+        then
           rest = rest:sub(pos):gsub("^[ \t]*", "")
         else
           tag = nil
@@ -143,12 +157,17 @@ function M.prepare(source, final)
   end
   local raw_program = false
   for _, line in ipairs(outside) do
-    if M.header(line) then raw_program = true; break end
+    if M.header(line) then
+      raw_program = true
+      break
+    end
   end
   local chosen = table.concat(outside)
   if fenced_program or (#fenced > 0 and not raw_program) then
     local fenced_text = table.concat(fenced, "\n")
-    if fenced_text ~= "" then chosen = fenced_text end
+    if fenced_text ~= "" then
+      chosen = fenced_text
+    end
   end
   -- Keep trailing newlines so the statement scanner can detect stable boundaries.
   return (strip_comments(chosen):gsub("^%s+", ""))

@@ -34,7 +34,10 @@ function M.define()
   if not group then
     group = api.nvim_create_augroup("OpenUIHighlights", { clear = true })
     api.nvim_create_autocmd("ColorScheme", { group = group, callback = M.define })
-    api.nvim_create_autocmd("OptionSet", { group = group, pattern = "background", callback = M.define })
+    api.nvim_create_autocmd(
+      "OptionSet",
+      { group = group, pattern = "background", callback = M.define }
+    )
   end
   local mode = theme[vim.o.background] or {}
   for name, target in pairs(links) do
@@ -43,7 +46,9 @@ function M.define()
     if style or old then
       local query = { name = name, link = true, create = false }
       local previous = api.nvim_get_hl(0, query)
-      if old and vim.deep_equal(old.style, previous) then previous = old.previous end
+      if old and vim.deep_equal(old.style, previous) then
+        previous = old.previous
+      end
       if style then
         set(name, style)
         applied[name] = { style = api.nvim_get_hl(0, query), previous = previous }

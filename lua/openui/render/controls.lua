@@ -19,8 +19,12 @@ function M.button(ctx, node, label, hl)
   local control = M.region(ctx, node.id, label, function()
     interactions.activate(ctx.runtime, node, ctx.form)
   end)
-  return L.text("[ " .. label .. " ]", control.disabled and "OpenUIMuted" or (hl or "OpenUIButton"),
-    ctx.width, control)
+  return L.text(
+    "[ " .. label .. " ]",
+    control.disabled and "OpenUIMuted" or (hl or "OpenUIButton"),
+    ctx.width,
+    control
+  )
 end
 
 function M.writer(ctx, field)
@@ -34,7 +38,9 @@ function M.writer(ctx, field)
 end
 
 local function label_or(value, fallback)
-  if model.is(value, "placeholder") then return "…" end
+  if model.is(value, "placeholder") then
+    return "…"
+  end
   local text = values.string(value)
   return text ~= "" and text or fallback
 end
@@ -44,18 +50,26 @@ local function field_label(ctx, props)
 end
 
 local function option_picker(items, prompt, update)
-  if #items == 0 then return end
+  if #items == 0 then
+    return
+  end
   vim.ui.select(items, {
     prompt = prompt,
-    format_item = function(item) return item.label end,
+    format_item = function(item)
+      return item.label
+    end,
   }, function(item)
-    if item then update(item.value) end
+    if item then
+      update(item.value)
+    end
   end)
 end
 
 local function has(items, value)
   for _, item in ipairs(items) do
-    if json.equal(item, value) then return true end
+    if json.equal(item, value) then
+      return true
+    end
   end
   return false
 end
@@ -65,14 +79,18 @@ local function selections(ctx, node, value, write, paint)
   local multiple = p.type == "multiple"
   local toggles = node.type == "CheckBoxGroup" or node.type == "SwitchGroup"
   local options = type(value) == "table" and value or {}
-  if toggles then options = json.copy(options) end
+  if toggles then
+    options = json.copy(options)
+  end
   for _, item in ipairs(p.items or {}) do
     if model.is(item, "element") then
       local option = item.props
       local key = option.value or option.name
       local label = label_or(option.label or option.title, label_or(key, "…"))
       if type(key) == "string" and toggles then
-        if options[key] == nil then options[key] = option.defaultChecked == true end
+        if options[key] == nil then
+          options[key] = option.defaultChecked == true
+        end
         local marker
         if node.type == "SwitchGroup" then
           marker = options[key] and "[ on  ] " or "[ off ] "
@@ -90,7 +108,9 @@ local function selections(ctx, node, value, write, paint)
         out[#out + 1] = L.text(marker .. caption, "OpenUIInput", ctx.width, region)
       elseif type(key) == "string" then
         local active = multiple and has(options, key) or json.equal(value, key)
-        if active then selected = (selected and selected .. ", " or "") .. label end
+        if active then
+          selected = (selected and selected .. ", " or "") .. label
+        end
         if not option.disabled then
           local detail = label_or(option.subtitle or option.description, "")
           items[#items + 1] = {
@@ -107,19 +127,33 @@ local function selections(ctx, node, value, write, paint)
     local title = field_label(ctx, p)
     local region = M.region(ctx, node.id, title .. ", " .. (selected or "no selection"), function()
       option_picker(items, title, function(chosen)
-        if not multiple then return write(chosen) end
+        if not multiple then
+          return write(chosen)
+        end
         local updated, existing = json.array(), false
         for _, key in ipairs(options) do
-          if json.equal(chosen, key) then existing = true else updated[#updated + 1] = key end
+          if json.equal(chosen, key) then
+            existing = true
+          else
+            updated[#updated + 1] = key
+          end
         end
-        if not existing then updated[#updated + 1] = chosen end
+        if not existing then
+          updated[#updated + 1] = chosen
+        end
         write(updated)
       end)
     end)
-    out[#out + 1] = L.text("[ " .. (selected or label_or(p.placeholder, p.name)) .. " ▾ ]",
-      "OpenUIInput", ctx.width, region)
+    out[#out + 1] = L.text(
+      "[ " .. (selected or label_or(p.placeholder, p.name)) .. " ▾ ]",
+      "OpenUIInput",
+      ctx.width,
+      region
+    )
   end
-  if #out == 0 then return L.text("[ … ]", "OpenUIMuted", ctx.width) end
+  if #out == 0 then
+    return L.text("[ … ]", "OpenUIMuted", ctx.width)
+  end
   return L.vertical(out)
 end
 
@@ -128,53 +162,78 @@ local function slider(ctx, node, value, write)
   local minimum, maximum = tonumber(p.min) or 0, tonumber(p.max) or 100
   local low, high = math.min(minimum, maximum), math.max(minimum, maximum)
   local step = tonumber(p.step) or (p.variant == "continuous" and (high - low) / 100 or 1)
-  if step <= 0 then step = 1 end
+  if step <= 0 then
+    step = 1
+  end
   local points = json.is_array(value) and value or p.defaultValue or {}
   local function clamp(n)
     return math.max(low, math.min(high, n))
   end
   local first = clamp(tonumber(points[1]) or low)
   local second = points[2] and clamp(tonumber(points[2]) or high)
-  if second and second < first then first, second = second, first end
+  if second and second < first then
+    first, second = second, first
+  end
   local out = {}
   for i = 1, second and 2 or 1 do
     local current = i == 1 and first or second
     local min = i == 2 and first or low
     local max = i == 1 and (second or high) or high
     local label = field_label(ctx, p) .. (second and (i == 1 and " (from)" or " (to)") or "")
-    local region = M.region(ctx, node.id .. "/" .. i, label .. ", " .. values.string(current), function()
-      local items = {}
-      local function add(n)
-        items[#items + 1] = { value = n, label = values.string(n) }
-      end
-      local steps = (max - min) / step
-      if steps <= 20 then
-        for index = 0, math.floor(steps) do add(min + index * step) end
-        if items[#items].value < max then add(max) end
-      else
-        add(min)
-        if current - step > min then add(current - step) end
-        add(current)
-        if current + step < max then add(current + step) end
-        add(max)
-        items[#items + 1] = { value = "custom", label = "Enter a value…" }
-      end
-      local function update(n)
-        if not n or n ~= n then return end
-        n = math.max(min, math.min(max, n))
-        local result = json.array({ first, second })
-        result[i] = n
-        write(result)
-      end
-      option_picker(items, label, function(n)
-        if n ~= "custom" then return update(n) end
-        vim.ui.input({ prompt = label .. " ", default = values.string(current) }, function(text)
-          update(tonumber(text))
+    local region = M.region(
+      ctx,
+      node.id .. "/" .. i,
+      label .. ", " .. values.string(current),
+      function()
+        local items = {}
+        local function add(n)
+          items[#items + 1] = { value = n, label = values.string(n) }
+        end
+        local steps = (max - min) / step
+        if steps <= 20 then
+          for index = 0, math.floor(steps) do
+            add(min + index * step)
+          end
+          if items[#items].value < max then
+            add(max)
+          end
+        else
+          add(min)
+          if current - step > min then
+            add(current - step)
+          end
+          add(current)
+          if current + step < max then
+            add(current + step)
+          end
+          add(max)
+          items[#items + 1] = { value = "custom", label = "Enter a value…" }
+        end
+        local function update(n)
+          if not n or n ~= n then
+            return
+          end
+          n = math.max(min, math.min(max, n))
+          local result = json.array({ first, second })
+          result[i] = n
+          write(result)
+        end
+        option_picker(items, label, function(n)
+          if n ~= "custom" then
+            return update(n)
+          end
+          vim.ui.input({ prompt = label .. " ", default = values.string(current) }, function(text)
+            update(tonumber(text))
+          end)
         end)
-      end)
-    end)
-    out[i] = L.text(("%s  [ %s / %s ]"):format(label, values.string(current), values.string(high)),
-      "OpenUIInput", ctx.width, region)
+      end
+    )
+    out[i] = L.text(
+      ("%s  [ %s / %s ]"):format(label, values.string(current), values.string(high)),
+      "OpenUIInput",
+      ctx.width,
+      region
+    )
   end
   return L.vertical(out)
 end
@@ -185,17 +244,26 @@ local function date_range(ctx, node, value, write)
   for _, part in ipairs({ "from", "to" }) do
     local date = label_or(dates[part], "")
     local label = field_label(ctx, node.props) .. " " .. part
-    local region = M.region(ctx, node.id .. "/" .. part, label .. ", " .. label_or(date, "empty"), function()
-      vim.ui.input({ prompt = label .. " (YYYY-MM-DD) ", default = date }, function(text)
-        if text ~= nil then
-          local updated = json.copy(dates)
-          updated[part] = text ~= "" and text or nil
-          write(updated)
-        end
-      end)
-    end)
-    blocks[#blocks + 1] = L.text("[ " .. part .. " " .. label_or(date, "YYYY-MM-DD") .. " ]",
-      "OpenUIInput", ctx.width, region)
+    local region = M.region(
+      ctx,
+      node.id .. "/" .. part,
+      label .. ", " .. label_or(date, "empty"),
+      function()
+        vim.ui.input({ prompt = label .. " (YYYY-MM-DD) ", default = date }, function(text)
+          if text ~= nil then
+            local updated = json.copy(dates)
+            updated[part] = text ~= "" and text or nil
+            write(updated)
+          end
+        end)
+      end
+    )
+    blocks[#blocks + 1] = L.text(
+      "[ " .. part .. " " .. label_or(date, "YYYY-MM-DD") .. " ]",
+      "OpenUIInput",
+      ctx.width,
+      region
+    )
   end
   return L.flow(blocks, ctx.width, 1)
 end
@@ -206,13 +274,17 @@ local function text_input(ctx, node, value, write)
   local raw = values.string(value)
   local fallback = kind == "DatePicker" and "YYYY-MM-DD" or p.name
   local caption = label_or(value, label_or(p.placeholder, fallback))
-  if password and raw ~= "" then caption = ("•"):rep(math.min(vim.fn.strchars(raw), 12)) end
+  if password and raw ~= "" then
+    caption = ("•"):rep(math.min(vim.fn.strchars(raw), 12))
+  end
   local title = field_label(ctx, p)
   local summary = password and (raw ~= "" and "password set" or "empty") or label_or(value, "empty")
   local region = M.region(ctx, node.id, title .. ", " .. summary, function()
     if password then
       local ok, text = pcall(vim.fn.inputsecret, title .. " (Enter to replace) ")
-      if ok and text ~= "" then write(text) end
+      if ok and text ~= "" then
+        write(text)
+      end
       return
     end
     local initial = multiline and raw:gsub("\\", "\\\\"):gsub("\n", "\\n") or raw
@@ -220,8 +292,12 @@ local function text_input(ctx, node, value, write)
     vim.ui.input({ prompt = prompt .. " ", default = initial }, function(text)
       if multiline and text then
         text = text:gsub("\\(.)", function(char)
-          if char == "n" then return "\n" end
-          if char == "\\" then return "\\" end
+          if char == "n" then
+            return "\n"
+          end
+          if char == "\\" then
+            return "\\"
+          end
           return "\\" .. char
         end)
       end
@@ -232,12 +308,18 @@ local function text_input(ctx, node, value, write)
 end
 
 function M.input(ctx, node, field, paint)
-  if not field then return {} end
+  if not field then
+    return {}
+  end
   local runtime = ctx.runtime
   local value, write = runtime:read_field(field, ctx.form), M.writer(ctx, field)
   local kind, block = node.type
-  if model.is(node.props.items, "placeholder") then return paint(ctx, node.props.items) end
-  if model.is(value, "placeholder") then return paint(ctx, value) end
+  if model.is(node.props.items, "placeholder") then
+    return paint(ctx, node.props.items)
+  end
+  if model.is(value, "placeholder") then
+    return paint(ctx, value)
+  end
   if kind == "Slider" then
     block = slider(ctx, node, value, write)
   elseif kind == "DatePicker" and node.props.mode == "range" then
@@ -249,7 +331,9 @@ function M.input(ctx, node, field, paint)
   end
   local errors = runtime.field_errors[ctx.form or json.null]
   local message = errors and errors[field.name]
-  if message then vim.list_extend(block, L.text("Error: " .. message, "OpenUIError", ctx.width)) end
+  if message then
+    vim.list_extend(block, L.text("Error: " .. message, "OpenUIError", ctx.width))
+  end
   return block
 end
 

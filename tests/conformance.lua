@@ -4,9 +4,10 @@ local json = require("openui.lang.json")
 local M = {}
 
 local function same(actual, expected, label)
-  assert(json.equal(actual, expected), ("%s\nexpected %s\nactual   %s"):format(
-    label, json.encode(expected), json.encode(actual)
-  ))
+  assert(
+    json.equal(actual, expected),
+    ("%s\nexpected %s\nactual   %s"):format(label, json.encode(expected), json.encode(actual))
+  )
 end
 
 local function count(map)
@@ -19,9 +20,15 @@ end
 
 local function claims(expected, actual)
   local remaining, ordered = {}, {}
-  for i, item in ipairs(actual) do remaining[i] = item end
-  for i, item in ipairs(expected) do ordered[i] = item end
-  table.sort(ordered, function(a, b) return count(a) > count(b) end)
+  for i, item in ipairs(actual) do
+    remaining[i] = item
+  end
+  for i, item in ipairs(expected) do
+    ordered[i] = item
+  end
+  table.sort(ordered, function(a, b)
+    return count(a) > count(b)
+  end)
   for _, fields in ipairs(ordered) do
     local found
     for i, item in ipairs(remaining) do
@@ -34,19 +41,27 @@ local function claims(expected, actual)
         break
       end
     end
-    assert(found, "No matching diagnostic for " .. json.encode(fields)
-      .. " in " .. json.encode(actual))
+    assert(
+      found,
+      "No matching diagnostic for " .. json.encode(fields) .. " in " .. json.encode(actual)
+    )
     table.remove(remaining, found)
   end
 end
 
 local function set(list)
   local result = {}
-  for _, item in ipairs(list) do result[item] = true end
+  for _, item in ipairs(list) do
+    result[item] = true
+  end
   return result
 end
 
-local functions = { Upper = function(args) return (args.text or ""):upper() end }
+local functions = {
+  Upper = function(args)
+    return (args.text or ""):upper()
+  end,
+}
 
 local function program_summary(program, library, expected, editing)
   local runtime = lang.Runtime.new(library, { functions = functions })
@@ -59,8 +74,12 @@ local function program_summary(program, library, expected, editing)
   assert(#actual.errors == #expected.errors, "error count: " .. json.encode(actual.errors))
   claims(expected.errors, actual.errors)
   claims(expected.errorObjects or {}, actual.errors)
-  if expected.state then same(actual.state, expected.state, "state") end
-  if editing then same(program.order, expected.statements, "statement order") end
+  if expected.state then
+    same(actual.state, expected.state, "state")
+  end
+  if editing then
+    same(program.order, expected.statements, "statement order")
+  end
   return frame
 end
 
@@ -77,7 +96,9 @@ local function program_case(path, library)
   if chunks then
     chunks = json.decode(chunks)
     local stream = lang.StreamingParser.new(library)
-    for _, chunk in ipairs(chunks) do stream:push(chunk) end
+    for _, chunk in ipairs(chunks) do
+      stream:push(chunk)
+    end
     local streamed, batch = stream:finish(), lang.parse(table.concat(chunks), library)
     assert(json.equal(streamed, batch), "streamed program differs from batch")
     program_summary(streamed, library, expected)
@@ -86,7 +107,9 @@ local function program_case(path, library)
   end
   local source = assert(json.read(dir .. "/input.oui"))
   local patch = json.read(dir .. "/patch.oui")
-  if patch then source = lang.merge(source, patch, library) end
+  if patch then
+    source = lang.merge(source, patch, library)
+  end
   local frame = program_summary(lang.parse(source, library), library, expected, patch ~= nil)
   if dir:find("-roundtrip-", 1, true) then
     local runtime = lang.Runtime.new(library, { functions = functions })
@@ -99,14 +122,20 @@ end
 local function interactions_case(path, library)
   local dir = path:match("^(.*)/")
   local fixture = json.load(path)
-  local actual = lang.replay(assert(json.read(dir .. "/input.oui")), library, fixture.interactions,
-    { functions = functions })
+  local actual = lang.replay(
+    assert(json.read(dir .. "/input.oui")),
+    library,
+    fixture.interactions,
+    { functions = functions }
+  )
   local expected = fixture.expected
   assert(#actual.events == #expected.events, "event count: " .. json.encode(actual.events))
   for i, event in ipairs(expected.events) do
     for key, value in pairs(event) do
       local got = actual.events[i][key]
-      if got == nil then got = json.null end
+      if got == nil then
+        got = json.null
+      end
       same(got, value, ("event %d %s"):format(i, key))
     end
   end
@@ -116,7 +145,9 @@ local function interactions_case(path, library)
   if expected.toolCalls then
     local calls = json.array()
     for i, call in ipairs(actual.tool_calls) do
-      if not json.equal(call, actual.tool_calls[i - 1]) then calls[#calls + 1] = call end
+      if not json.equal(call, actual.tool_calls[i - 1]) then
+        calls[#calls + 1] = call
+      end
     end
     same(calls, expected.toolCalls, "tool calls")
   end
@@ -132,7 +163,9 @@ local function byte_boundaries(path, library)
     assert(json.equal(stream:finish(), batch), ("batch mismatch at byte %d"):format(offset))
   end
   local stream = lang.StreamingParser.new(library)
-  for i = 1, #source do stream:push(source:sub(i, i)) end
+  for i = 1, #source do
+    stream:push(source:sub(i, i))
+  end
   assert(json.equal(stream:finish(), batch), "batch mismatch with one byte per chunk")
   assert(json.equal(stream:finish(), batch), "finish is idempotent")
   return #source + 2
@@ -147,7 +180,9 @@ function M.fixture_integrity(local_root, upstream_root)
   local function files(root)
     local paths = {}
     for relative, kind in vim.fs.dir(root, { depth = math.huge }) do
-      if kind == "file" then paths[#paths + 1] = relative end
+      if kind == "file" then
+        paths[#paths + 1] = relative
+      end
     end
     table.sort(paths)
     return paths
@@ -172,10 +207,14 @@ function M.run(root)
   local splits = 0
   local function check(suite, file, run)
     suite.total = suite.total + 1
-    local ok, result = xpcall(function() return run(file, library) end, debug.traceback)
+    local ok, result = xpcall(function()
+      return run(file, library)
+    end, debug.traceback)
     if ok then
       suite.passed = suite.passed + 1
-      if suite == suites[3] then splits = splits + result end
+      if suite == suites[3] then
+        splits = splits + result
+      end
     else
       io.stderr:write(file:sub(#root + 2), "\n", result, "\n")
     end
@@ -188,7 +227,9 @@ function M.run(root)
     local quoted = "'" .. root:gsub("'", "'\\''") .. "'"
     local pipe = assert(io.popen("find " .. quoted .. " -type f -name '*.json'"))
     files = {}
-    for path in pipe:lines() do files[#files + 1] = path end
+    for path in pipe:lines() do
+      files[#files + 1] = path
+    end
     assert(pipe:close())
   end
   table.sort(files)
@@ -201,8 +242,10 @@ function M.run(root)
       check(suites[3], file, byte_boundaries)
     end
   end
-  assert(suites[1].total == 59 and suites[2].total == 12 and suites[3].total == 4,
-    "unexpected fixture inventory")
+  assert(
+    suites[1].total == 59 and suites[2].total == 12 and suites[3].total == 4,
+    "unexpected fixture inventory"
+  )
   print(("Streaming chunkings checked: %d"):format(splits))
   return suites
 end

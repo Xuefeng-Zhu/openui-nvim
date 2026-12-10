@@ -6,9 +6,19 @@ local M = {}
 local closing = { ["("] = ")", ["["] = "]", ["{"] = "}" }
 local is_closing = { [")"] = true, ["]"] = true, ["}"] = true }
 local precedence = {
-  ["||"] = 1, ["&&"] = 2, ["=="] = 3, ["!="] = 3,
-  [">"] = 4, ["<"] = 4, [">="] = 4, ["<="] = 4,
-  ["+"] = 5, ["-"] = 5, ["*"] = 6, ["/"] = 6, ["%"] = 6,
+  ["||"] = 1,
+  ["&&"] = 2,
+  ["=="] = 3,
+  ["!="] = 3,
+  [">"] = 4,
+  ["<"] = 4,
+  [">="] = 4,
+  ["<="] = 4,
+  ["+"] = 5,
+  ["-"] = 5,
+  ["*"] = 6,
+  ["/"] = 6,
+  ["%"] = 6,
 }
 local invalid = {}
 
@@ -28,7 +38,9 @@ end
 M.literal = literal
 
 local function key(token, source)
-  if token.kind == "state" then return token.value:sub(2) end
+  if token.kind == "state" then
+    return token.value:sub(2)
+  end
   if token.kind == "name" or (token.kind == "literal" and type(token.value) == "string") then
     return token.value
   end
@@ -48,13 +60,17 @@ end
 
 function Expression:take(kind)
   local token = self.tokens[self.index]
-  if not token or (kind and token.kind ~= kind) then error(invalid, 0) end
+  if not token or (kind and token.kind ~= kind) then
+    error(invalid, 0)
+  end
   self.index = self.index + 1
   return token
 end
 
 function Expression:accept(kind)
-  if self:peek() ~= kind then return false end
+  if self:peek() ~= kind then
+    return false
+  end
   self.index = self.index + 1
   return true
 end
@@ -62,7 +78,9 @@ end
 function Expression:sequence(stop)
   local items = {}
   while not self:accept(stop) do
-    if not self:accept(",") then items[#items + 1] = self:expr(0) end
+    if not self:accept(",") then
+      items[#items + 1] = self:expr(0)
+    end
   end
   return items
 end
@@ -70,13 +88,17 @@ end
 function Expression:primary()
   local token = self:take()
   local kind, value = token.kind, token.value
-  if kind == "literal" or kind == "number" then return literal(value) end
+  if kind == "literal" or kind == "number" then
+    return literal(value)
+  end
   if kind == "(" then
     local expr = self:expr(0)
     self:take(")")
     return expr
   end
-  if kind == "[" then return { tag = "array", items = self:sequence("]") } end
+  if kind == "[" then
+    return { tag = "array", items = self:sequence("]") }
+  end
   if kind == "{" then
     local items = {}
     while not self:accept("}") do
@@ -98,7 +120,9 @@ function Expression:primary()
         return { tag = "call", name = value, args = args, prefixed = kind == "function" }
       end
     end
-    if kind ~= "function" then return { tag = "ref", name = value } end
+    if kind ~= "function" then
+      return { tag = "ref", name = value }
+    end
   end
   error(invalid, 0)
 end
@@ -112,8 +136,12 @@ function Expression:expr(minimum)
     left = self:primary()
     while self:peek() == "." or self:peek() == "[" do
       if self:accept(".") then
-        left = { tag = "access", value = left, key = literal(key(self:take(), self.source)),
-          member = true }
+        left = {
+          tag = "access",
+          value = left,
+          key = literal(key(self:take(), self.source)),
+          member = true,
+        }
       else
         self:take("[")
         left = { tag = "access", value = left, key = self:expr(0), member = false }
@@ -134,26 +162,39 @@ function Expression:expr(minimum)
 end
 
 local function statement(tokens, source, stop, unprefixed)
-  if #tokens < 3 or (tokens[1].kind ~= "name" and tokens[1].kind ~= "state")
-    or tokens[2].kind ~= "=" then
+  if
+    #tokens < 3
+    or (tokens[1].kind ~= "name" and tokens[1].kind ~= "state")
+    or tokens[2].kind ~= "="
+  then
     return nil
   end
   local name = tokens[1].value
   local expression = setmetatable({
-    tokens = tokens, source = source, index = 3, unprefixed = unprefixed,
+    tokens = tokens,
+    source = source,
+    index = 3,
+    unprefixed = unprefixed,
   }, Expression)
   local ok, value = pcall(expression.expr, expression, 0)
   if not ok then
-    if value == invalid then return nil end
+    if value == invalid then
+      return nil
+    end
     error(value, 0)
   end
   local kind = name:sub(1, 1) == "$" and "state" or "value"
-  if value.tag == "call" and not value.prefixed and
-    (value.name == "Query" or value.name == "Mutation") then
+  if
+    value.tag == "call"
+    and not value.prefixed
+    and (value.name == "Query" or value.name == "Mutation")
+  then
     kind = value.name:lower()
   end
   return {
-    name = name, kind = kind, value = value,
+    name = name,
+    kind = kind,
+    value = value,
     source = source_text.trim(source:sub(tokens[1].start, stop - 1)),
   }
 end
@@ -168,7 +209,9 @@ function M.scan(source, unprefixed)
     if kind == "\n" then
       if #brackets == 0 and #branches == 0 then
         local following = source:match("^%s*(%S)", token.stop)
-        if not following then break end
+        if not following then
+          break
+        end
         if following ~= "?" then
           completed[#completed + 1] = statement(current, source, token.start, unprefixed)
           current = {}
@@ -189,7 +232,9 @@ function M.scan(source, unprefixed)
           elseif kind == ":" and #branches > 0 then
             branches[#branches] = true
           elseif lexer.value_tokens[kind] or kind == "}" then
-            while branches[#branches] do branches[#branches] = nil end
+            while branches[#branches] do
+              branches[#branches] = nil
+            end
           end
         end
         current[#current + 1] = token
@@ -198,12 +243,14 @@ function M.scan(source, unprefixed)
   end
   local incomplete = #brackets > 0 or open_string
   for i = #brackets, 1, -1 do
-    current[#current + 1] = { kind = brackets[i], value = brackets[i],
-      start = #source + 1, stop = #source + 1 }
+    current[#current + 1] =
+      { kind = brackets[i], value = brackets[i], start = #source + 1, stop = #source + 1 }
   end
   return {
-    completed = completed, tail = statement(current, source, #source + 1, unprefixed),
-    consumed = consumed, incomplete = incomplete,
+    completed = completed,
+    tail = statement(current, source, #source + 1, unprefixed),
+    consumed = consumed,
+    incomplete = incomplete,
   }
 end
 

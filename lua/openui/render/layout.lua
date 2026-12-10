@@ -27,24 +27,34 @@ end
 
 function M.row_width(row)
   local width = 0
-  for _, piece in ipairs(row) do width = width + M.width(piece.text) end
+  for _, piece in ipairs(row) do
+    width = width + M.width(piece.text)
+  end
   return width
 end
 
 function M.block_width(block)
   local width = 0
-  for _, row in ipairs(block) do width = math.max(width, M.row_width(row)) end
+  for _, row in ipairs(block) do
+    width = math.max(width, M.row_width(row))
+  end
   return width
 end
 
 function M.pad(row, width, right)
   local count = width - M.row_width(row)
-  if count <= 0 then return row end
+  if count <= 0 then
+    return row
+  end
   local space = M.span((" "):rep(count))
   local padded = {}
-  if right then padded[1] = space end
+  if right then
+    padded[1] = space
+  end
   vim.list_extend(padded, row)
-  if not right then padded[#padded + 1] = space end
+  if not right then
+    padded[#padded + 1] = space
+  end
   return padded
 end
 
@@ -75,7 +85,9 @@ local function wrap_span(span, block, max_width)
       row[1] = M.span("…", span.hl, span.control)
       remaining = remaining:sub(#first + 1)
     end
-    if remaining ~= "" then block[#block + 1] = {} end
+    if remaining ~= "" then
+      block[#block + 1] = {}
+    end
   end
 end
 
@@ -102,7 +114,9 @@ function M.vertical(blocks, gap)
   for _, block in ipairs(blocks) do
     if #block > 0 then
       if #out > 0 then
-        for _ = 1, gap or 0 do out[#out + 1] = {} end
+        for _ = 1, gap or 0 do
+          out[#out + 1] = {}
+        end
       end
       vim.list_extend(out, block)
     end
@@ -119,7 +133,9 @@ function M.horizontal(blocks, gap)
   for y = 1, height do
     local row = {}
     for i, block in ipairs(blocks) do
-      if i > 1 then row[#row + 1] = M.span((" "):rep(gap)) end
+      if i > 1 then
+        row[#row + 1] = M.span((" "):rep(gap))
+      end
       local part = block[y] or {}
       vim.list_extend(row, i < #blocks and M.pad(part, widths[i]) or part)
     end
@@ -147,7 +163,9 @@ function M.flow(blocks, width, gap)
 end
 
 function M.box(block, width, highlight)
-  if #block == 0 or width < 5 then return block end
+  if #block == 0 or width < 5 then
+    return block
+  end
   local inner = math.max(1, M.block_width(block))
   local hl = highlight or "OpenUIBorder"
   local function border(text)

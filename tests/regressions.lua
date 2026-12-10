@@ -62,11 +62,15 @@ end
 function cases.query_waits_and_discards_stale_work(library)
   local pending = {}
   local provider = {
-    names = function() return { "parent", "child" } end,
+    names = function()
+      return { "parent", "child" }
+    end,
     call = function(_, name, args, done)
       local request = { name = name, args = args, done = done }
       pending[#pending + 1] = request
-      return function() request.cancelled = true end
+      return function()
+        request.cancelled = true
+      end
     end,
   }
   local runtime = lang.Runtime.new(library, { tools = provider })
@@ -90,7 +94,9 @@ parent = Query("parent", {requested: $selection}, {id: "default"})
   assert(#pending == 3 and pending[3].name == "child" and pending[3].args.id == "b")
   pending[3].done({ label = "B" })
   runtime:set_state("$selection", "c")
-  assert(runtime.frame.root.props.text == "B" and runtime:query_status("parent").__openui_refetching)
+  assert(
+    runtime.frame.root.props.text == "B" and runtime:query_status("parent").__openui_refetching
+  )
   runtime:close()
   assert(pending[4].cancelled)
   pending[4].done({ id = "c" })
@@ -100,10 +106,16 @@ end
 function cases.mutation_awaits_and_rejects_concurrency(library)
   local events, finish, results = {}, nil, {}
   local runtime = lang.Runtime.new(library, {
-    on_event = function(event) events[#events + 1] = event end,
+    on_event = function(event)
+      events[#events + 1] = event
+    end,
     tools = {
-      names = function() return { "save" } end,
-      call = function(_, _, _, done) finish = done end,
+      names = function()
+        return { "save" }
+      end,
+      call = function(_, _, _, done)
+        finish = done
+      end,
     },
   })
   runtime:load([=[
@@ -111,7 +123,9 @@ root = Stack([Button("Save", Action([@Run(save), @ToAssistant("Saved")])), Text(
 save = Mutation("save", {})
 ]=])
   runtime:start()
-  local function result(ok) results[#results + 1] = ok end
+  local function result(ok)
+    results[#results + 1] = ok
+  end
   assert(lang.interactions.click(runtime, "root.0", result))
   assert(runtime.frame.root.props.children[2].props.text == "loading")
   assert(not lang.interactions.click(runtime, "root.0", result))
@@ -122,18 +136,27 @@ save = Mutation("save", {})
   assert(lang.interactions.click(runtime, "root.0", result))
   finish(false)
   assert(#results == 3 and results[3] and events[1].humanFriendlyMessage == "Saved")
-  assert(runtime.frame.root.props.children[2].props.text == "success" and #runtime.frame.errors == 0)
+  assert(
+    runtime.frame.root.props.children[2].props.text == "success" and #runtime.frame.errors == 0
+  )
 end
 
 function cases.periodic_refresh(library)
   local count, timers = 0, {}
   local runtime = lang.Runtime.new(library, {
-    tools = { read = function() count = count + 1; return { text = tostring(count) } end },
+    tools = {
+      read = function()
+        count = count + 1
+        return { text = tostring(count) }
+      end,
+    },
     schedule = function(seconds, callback)
       assert(seconds == 2)
       local timer = { tick = callback }
       timers[#timers + 1] = timer
-      return function() timer.cancelled = true end
+      return function()
+        timer.cancelled = true
+      end
     end,
   })
   runtime:start()
@@ -150,15 +173,23 @@ end
 function cases.diagnostic_deduplication_and_render_recovery(library)
   local errors = {}
   local runtime = lang.Runtime.new(library, {
-    on_errors = function(value) errors[#errors + 1] = value end,
+    on_errors = function(value)
+      errors[#errors + 1] = value
+    end,
   })
   runtime:load('root = Text("first")')
-  assert(runtime:render_view(function() return "view" end) == "view")
-  local function fail() error("render broke", 0) end
+  assert(runtime:render_view(function()
+    return "view"
+  end) == "view")
+  local function fail()
+    error("render broke", 0)
+  end
   assert(runtime:render_view(fail) == "view")
   assert(runtime:render_view(fail) == "view")
   assert(#errors == 1 and errors[1][1].code == "render-error")
-  runtime:render_view(function() return "recovered" end)
+  runtime:render_view(function()
+    return "recovered"
+  end)
   assert(#errors == 2 and #errors[2] == 0)
   runtime:load('root = $switch ? null : Text("light")')
   runtime:set_state("$switch", true)
@@ -186,7 +217,9 @@ function M.run(root)
   local library = lang.LibrarySpec.load(root .. "/library.json")
   for _, name in ipairs(json.keys(cases)) do
     suite.total = suite.total + 1
-    local ok, err = xpcall(function() cases[name](library) end, debug.traceback)
+    local ok, err = xpcall(function()
+      cases[name](library)
+    end, debug.traceback)
     if ok then
       suite.passed = suite.passed + 1
     else

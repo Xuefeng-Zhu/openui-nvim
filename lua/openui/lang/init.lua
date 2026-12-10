@@ -17,7 +17,13 @@ return {
   validate_field = require("openui.lang.validation").validate_field,
   null = json.null,
   array = json.array,
-  is_element = function(value) return model.is(value, "element") end,
-  is_binding = function(value) return model.is(value, "binding") end,
-  is_action = function(value) return model.is(value, "action") end,
+  is_element = function(value)
+    return model.is(value, "element")
+  end,
+  is_binding = function(value)
+    return model.is(value, "binding")
+  end,
+  is_action = function(value)
+    return model.is(value, "action")
+  end,
 }
