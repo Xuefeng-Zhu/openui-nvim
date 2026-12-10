@@ -34,7 +34,9 @@ Commands                                                  *openui-commands*
     Render an OpenUI file or the current buffer. The preview follows edits in
     the source buffer. Switch back to the source window with CTRL-W p to edit.
     When given a path, the command reads the existing buffer for that path,
-    including any unsaved edits.
+    including any unsaved edits. Parser diagnostics use the openui.source
+    |vim.diagnostic| namespace on that buffer. The float shows the total
+    diagnostic count.
 
 :OpenUIReplay {file} [ms]                                    *:OpenUIReplay*
     Play a recorded stream in a float titled "OpenUI · Replay". The recording
@@ -42,6 +44,23 @@ Commands                                                  *openui-commands*
     can be strings or objects with text and an optional delay_ms. The delay
     is measured from the previous entry. Strings default to 45 ms. Supply
     ms to use a fixed interval, or 0 to render the whole recording immediately.
+
+:OpenUIPatch {file}                                           *:OpenUIPatch*
+    Run in an OpenUI float after streaming ends. Merge the completed patch
+    by statement name and update the same window. A patch can contain a
+    fenced OpenUI block. A top-level name = null removes that statement.
+    Fields keep their entered values. In a file preview, your next source
+    buffer edit reloads the program from that buffer.
+
+:OpenUIPrompt                                                *:OpenUIPrompt*
+    Open a read-only split with the system prompt for the active library.
+    Inside an OpenUI float, it uses that session's library. Elsewhere it
+    uses the configured library and current registrations.
+
+:OpenUIDescribe                                            *:OpenUIDescribe*
+    Run in an OpenUI float. Open a read-only split with control labels in
+    keyboard order, the focused control, and the rendered text and image
+    descriptions. Press q in either read-only split to close it.
 
 From the plugin checkout, try these commands. The replay contains text deltas
 and relative timings captured from a real Nebius completion. >
@@ -63,8 +82,11 @@ Use normal cursor movement and scrolling in the scratch window. Enter opens
 the editor's |vim.ui.input()| or |vim.ui.select()| for text and choice fields.
 In a textarea prompt, use \n for a line break and \\ for a literal backslash.
 Checkboxes and switches toggle directly. Enter also changes tabs, expands
-steps and accordion sections, and edits cells in an EditableTable. Validation
-messages appear below the corresponding fields.
+steps and accordion sections, and edits cells in an EditableTable. The >
+marker identifies the focused control. Validation errors appear below their
+fields and block submission. Query and mutation status appears below the
+content. Focus [ Retry name ] and press Enter to retry a failed tool with
+its current arguments.
 
 Images appear as alt text. Charts use Unicode bars, sparklines, or coordinates.
 Markdown text supports headings, lists, quotes, emphasis, code, and link
@@ -83,6 +105,12 @@ are optional. For example >lua
         border = "rounded",
         max_width = 92,
         throttle_ms = 40,
+      },
+      theme = {
+        OpenUIHeading = "Title",
+        OpenUIFocus = { reverse = true, bold = true },
+        light = { OpenUILink = { fg = "#244e88", ctermfg = 4, underline = true } },
+        dark = { OpenUILink = { fg = "#90c4ff", ctermfg = 12, underline = true } },
       },
     })
 <
@@ -113,14 +141,25 @@ and a tool provider for programs you load locally. The optional library setting
 accepts a LibrarySpec instance. Chat generates its system prompt from the
 library's ordered signatures, descriptions, built-ins, and examples.
 
-Edit the default OpenUI* highlights with |nvim_set_hl()| or |:highlight|. Set
-overrides after loading your colorscheme. For example >vim
-    highlight! link OpenUIHeading Title
-    highlight! link OpenUIFocus Visual
-    highlight! link OpenUIError DiagnosticError
-<
-Other groups include OpenUINormal, OpenUIBorder, OpenUITitle, OpenUIPending,
-OpenUIPendingPulse, OpenUIButton, OpenUIInput, OpenUICode, and OpenUIChart.
+The theme table accepts an OpenUI highlight group name as a key. Set its
+value to a link name or an |nvim_set_hl()| table. The light and dark tables
+override keys for the current 'background'. OpenUI reapplies these overrides
+on |ColorScheme| and follows the editor's 'termguicolors' setting. Use
+ctermfg and ctermbg for terminal colours. You can also set groups directly
+with |:highlight| or |nvim_set_hl()|.
+
+Groups and default links ~
+
+    OpenUINormal      NormalFloat      OpenUIBorder     FloatBorder
+    OpenUITitle       FloatTitle       OpenUIHeading    Title
+    OpenUISubheading  Label            OpenUIBold       Bold
+    OpenUIItalic      Italic           OpenUIMuted      Comment
+    OpenUICode        String           OpenUILink       Underlined
+    OpenUITag         Special          OpenUIImage      Comment
+    OpenUIChart       Special          OpenUIButton     Identifier
+    OpenUIInput       String           OpenUIFocus      Visual
+    OpenUIInfo        DiagnosticInfo   OpenUISuccess    DiagnosticOk
+    OpenUIWarning     DiagnosticWarn   OpenUIError      DiagnosticError
 
 ==============================================================================
 Lua API                                                         *openui-api*
@@ -128,7 +167,11 @@ Lua API                                                         *openui-api*
 require("openui").open(prompt) starts a chat and returns a session.
 require("openui").file([path]) and require("openui").replay(path [, ms]) return
 sessions for local sources. A session exposes runtime and view. Call
-session:close() to close its float and release its timers.
+session:close() to close its float and release its timers. Call
+session:apply_patch(text) on a completed session to merge OpenUI source into
+the live view. Call view:describe() to get the description as a Lua list of
+strings. openui.library() returns the configured LibrarySpec with registered
+extensions. openui.system_prompt() returns the text shown by |:OpenUIPrompt|.
 
 To render into a buffer from your own Neovim code >lua
     local lang = require("openui").lang
@@ -140,5 +183,53 @@ Pass { window = false } as the second argument to render to view.buf without
 opening a float. The view subscribes to runtime frames. After
 runtime:load(program), use view:refresh() if you need a synchronous buffer
 update. Call view:close() to remove the subscription and buffer.
+
+==============================================================================
+Custom library                                             *openui-library*
+
+Register a schema and a renderer together before opening a session. New
+sessions and |:OpenUIPrompt| use them automatically. For example >lua
+    local openui = require("openui")
+    openui.register_component("NoteCard", {
+      props = {
+        title = { type = "string" },
+        children = { type = "array", items = { ["$ref"] = "#/$defs/TextContent" } },
+      },
+      required = { "title" },
+      order = { "title", "children" },
+      description = "A note with an optional body.",
+      render = function(ctx, props, children)
+        return ctx.stack({
+          ctx.text(props.title, "OpenUIHeading"),
+          ctx.render(children),
+        })
+      end,
+    })
+<
+Use schema for a JSON Schema object with properties and required, or props
+for its property map with required at the top level. Set order for positional
+arguments. Host-built property maps default to alphabetical order. The
+render callback receives evaluated props and the value of props.children.
+Return text, a layout block, or nil for empty content. The context provides:
+
+    ctx.text(value [, highlight])        Wrap styled text at the current width.
+    ctx.render(value)                   Render a child value or child array.
+    ctx.stack(blocks [, gap])           Stack blocks with optional row gaps.
+    ctx.read(value)                     Resolve a state binding or read a value.
+    ctx.button(label, action [, key])   Create a labelled keyboard control.
+    ctx.width                           Available content width in cells.
+
+Custom actions use the same schema and order options. The handler gets the
+dispatched event and session. For example >lua
+    require("openui").register_action("RecordNote", {
+      props = { text = { type = "string" } },
+      required = { "text" },
+      handler = function(event)
+        vim.notify(event.params.text)
+      end,
+    })
+<
+A program can now attach @RecordNote("Hello") to a Button. Custom action
+events also reach the on_action callback.
 
  vim:tw=78:ts=8:noet:ft=help:norl:
