@@ -1,5 +1,5 @@
 local api = vim.api
-local buffer = require("openui.render.buffer")
+local buffer = require("openui.render.extmarks")
 local chat = require("openui.chat")
 local json = require("openui.lang.json")
 local lang = require("openui.lang")
@@ -185,6 +185,45 @@ root = Stack([Tabs([TabItem("a", "A", [TextContent("First page")]), TabItem("b",
   view:close()
 end
 
+local function choices_and_table()
+  local runtime = lang.Runtime.new()
+  runtime:load([[
+root = Stack([mode, flags, level, table])
+mode = Select("mode", [SelectItem("a", "Alpha"), SelectItem("b", "Beta")], null, null, $mode)
+flags = SwitchGroup("flags", [SwitchItem("Alerts", "Email", "email")], null, $flags)
+level = Slider("level", "discrete", 0, 3, 1, [1], null, null, $level)
+table = EditableTable("counts", [{type: "number", header: "Count"}], [{id: "row", values: [12]}])
+$mode = "a"
+$flags = {email: false}
+$level = [1]
+]])
+  local view = View.new(runtime)
+  assert(content(view):find("[ Alpha ▾ ]", 1, true))
+  local select, input = vim.ui.select, vim.ui.input
+  vim.ui.select = function(items, _, done) done(items[2]) end
+  vim.ui.input = function(_, done) done("24") end
+  local ok, err = xpcall(function()
+    focus(view, "mode")
+    key("<CR>")
+    equal(runtime.state["$mode"], "b")
+    focus(view, "email")
+    key("<CR>")
+    equal(runtime.state["$flags"], { email = true })
+    focus(view, "level/1")
+    key("<CR>")
+    equal(runtime.state["$level"], { 1 })
+    vim.ui.select = function(items, _, done) done(items[4]) end
+    key("<CR>")
+    equal(runtime.state["$level"], { 3 })
+    focus(view, "table/row/1")
+    key("<CR>")
+    assert(content(view):find("24", 1, true))
+  end, debug.traceback)
+  vim.ui.select, vim.ui.input = select, input
+  view:close()
+  assert(ok, err)
+end
+
 local function file_and_replay(root)
   local origin = api.nvim_create_buf(false, true)
   api.nvim_set_current_buf(origin)
@@ -262,6 +301,7 @@ function M.run(root)
     { "validation and keyboard focus", validation },
     { "streaming diff and cursor", streaming },
     { "panels and unknown components", panels_and_unknown },
+    { "choices, switches, slider and table edits", choices_and_table },
     { "file updates and replay", function() file_and_replay(root) end },
     { "follow-up and URLs", conversation },
     { "SSE decoding", sse },

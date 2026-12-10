@@ -6,6 +6,10 @@ local model = require("openui.lang.model")
 local values = require("openui.lang.values")
 local M = {}
 
+local function caption(value)
+  return type(value) == "string" and value or "…"
+end
+
 local function grid(ctx, headers, count, cell, numbers)
   if #headers == 0 then return {} end
   local columns_per_grid = math.max(1, math.floor((ctx.width + 3) / 7))
@@ -14,7 +18,7 @@ local function grid(ctx, headers, count, cell, numbers)
     local last = math.min(#headers, first + columns_per_grid - 1)
     local widths, matrix = {}, {}
     for col = first, last do
-      widths[col] = math.max(1, L.width(L.clean(headers[col]):gsub("\n", " ")))
+      widths[col] = math.max(1, L.width(L.clean(caption(headers[col])):gsub("\n", " ")))
     end
     for row = 1, count do
       matrix[row] = {}
@@ -51,7 +55,11 @@ local function grid(ctx, headers, count, cell, numbers)
 
     local heading, rule = {}, {}
     for col = first, last do
-      heading[col] = L.text(headers[col], "OpenUIHeading", widths[col])
+      local hl = "OpenUIHeading"
+      if model.is(headers[col], "placeholder") then
+        hl = ctx.view.pulse and not ctx.runtime.program.final and "OpenUIPendingPulse" or "OpenUIPending"
+      end
+      heading[col] = L.text(caption(headers[col]), hl, widths[col])
       rule[#rule + 1] = ("─"):rep(widths[col])
     end
     local out = row_block(heading, true)

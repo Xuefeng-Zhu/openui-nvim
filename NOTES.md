@@ -40,7 +40,7 @@ response in chunks, writes an input, and dispatches its button action.
 | OpenUI Lang 1.0 level 2 headless interactions | 12 / 12 |
 | Streaming fixtures | 4 / 4 |
 | Language regressions | 9 / 9 |
-| Neovim renderer and streaming | 10 / 10 |
+| Neovim renderer and streaming | 11 / 11 |
 
 The streaming suite checked 410 chunkings, covering every byte split and
 one-byte-at-a-time input. The test runner also launches `luajit tests/standalone.lua`

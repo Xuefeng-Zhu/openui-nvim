@@ -1,7 +1,8 @@
 ---Native scratch buffer and floating window for an OpenUI runtime.
 local api = vim.api
-local buffer = require("openui.render.buffer")
+local buffer = require("openui.render.extmarks")
 local components = require("openui.render.components")
+local floats = require("openui.render.floats")
 local highlights = require("openui.render.highlights")
 local lang = require("openui.lang")
 local layout = require("openui.render.layout")
@@ -25,12 +26,6 @@ local layout = require("openui.render.layout")
 ---@field error? string
 local View = {}
 View.__index = View
-
-local function geometry(opts)
-  local width = math.max(1, math.min(opts.max_width or 92, vim.o.columns - 4))
-  local height = math.max(1, math.min(opts.max_height or math.floor(vim.o.lines * 0.75), vim.o.lines - 4))
-  return math.floor(width), math.floor(height)
-end
 
 local function stop(timer)
   timer:stop()
@@ -102,40 +97,6 @@ function View:request()
   self.timer:start(self.opts.throttle_ms or 40, 0, vim.schedule_wrap(function()
     if self.queued then self:refresh() end
   end))
-end
-
-function View:_size(max_width, max_height)
-  if self.opts.window == false then return end
-  local width = math.min(max_width, math.max(12, layout.block_width(self.block)))
-  local height = math.min(max_height, #self.rows)
-  local border = self.opts.border or "rounded"
-  local config = {
-    relative = "editor", style = "minimal", border = border,
-    width = width, height = height,
-    row = math.max(0, math.floor((vim.o.lines - height - 2) / 2)),
-    col = math.max(0, math.floor((vim.o.columns - width - 2) / 2)),
-  }
-  if border ~= "none" and border ~= "" then
-    config.title = { { " " .. self.title .. " ", "OpenUITitle" } }
-    config.title_pos = "center"
-  end
-  if not self.win then
-    self.win = api.nvim_open_win(self.buf, true, config)
-    vim.wo[self.win].winhighlight = "NormalFloat:OpenUINormal,FloatBorder:OpenUIBorder"
-    vim.wo[self.win].wrap = false
-    api.nvim_create_autocmd("WinClosed", {
-      group = self.augroup, pattern = tostring(self.win), once = true,
-      callback = function()
-        self:_close()
-        vim.schedule(function()
-          if api.nvim_buf_is_valid(self.buf) then api.nvim_buf_delete(self.buf, { force = true }) end
-        end)
-      end,
-    })
-  elseif not vim.deep_equal(config, self.window_config) then
-    api.nvim_win_set_config(self.win, config)
-  end
-  self.window_config = config
 end
 
 function View:set_status(title, error_message)
@@ -229,7 +190,7 @@ function View:refresh()
   if self.closed then return end
   self.timer:stop()
   self.queued = false
-  local width, height = geometry(self.opts)
+  local width, height = floats.bounds(self.opts)
   local frame = self.runtime.frame
   local block = self.runtime:render_view(function(current) return components.draw(self, current, width) end)
   if self.runtime.render_error then
@@ -243,7 +204,7 @@ function View:refresh()
   local previous_count = #self.rows
   local prefix, suffix = buffer.update(self.buf, self.rows, rows)
   self.rows, self.controls = rows, targets
-  self:_size(width, height)
+  floats.resize(self, width, height)
   if saved then
     local function translate(row)
       if row <= prefix then return row end

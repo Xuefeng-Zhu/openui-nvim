@@ -2,6 +2,7 @@
 local L = require("openui.render.layout")
 local charts = require("openui.render.charts")
 local controls = require("openui.render.controls")
+local panels = require("openui.render.panels")
 local prose = require("openui.render.prose")
 local tabular = require("openui.render.table")
 local interactions = require("openui.lang.interactions")
@@ -80,7 +81,7 @@ local function container(ctx, node)
   if p.direction == "row" then
     block = row(inside, p.children, paint, gap, p.wrap == false and 9 or 17)
   else
-    block = L.vertical(each(inside, p.children, paint), gap - (gap > 0 and 1 or 0))
+    block = L.vertical(each(inside, p.children, paint), math.max(0, gap - 1))
   end
   if p.title then block = L.vertical({ heading(inside, p.title), block }) end
   if boxed then return L.box(block, ctx.width) end
@@ -227,59 +228,10 @@ function draw.Modal(ctx, node, p)
   return L.box(L.vertical({ heading(inside, p.title), paint(inside, p.children), close }, 1), ctx.width)
 end
 
-local function panel(ctx, node, items, accordion)
-  local inside = narrow(ctx, L.inset(ctx.width))
-  if not json.is_array(items) then return paint(inside, items) end
-  local keys, out, content, headers = {}, {}, {}, {}
-  for i, item in ipairs(items) do
-    if model.is(item, "element") then
-      keys[i] = type(item.props.value) == "string" and item.props.value or item.id
-    elseif json.is_array(item) then
-      keys[i] = tostring(i)
-    end
-  end
-  local prefix = (ctx.form or "") .. "/" .. node.id .. "/" .. node.type
-  local current = ctx.view.panels[prefix]
-  if not accordion and not vim.tbl_contains(keys, current) then
-    for i = 1, #items do if keys[i] then current = keys[i]; break end end
-  end
-  for i, item in ipairs(items) do
-    local key = keys[i]
-    if not key then
-      headers[#headers + 1] = paint(inside, item)
-      if accordion then out[#out + 1] = headers[#headers] end
-    else
-      local props = model.is(item, "element") and item.props
-      local title = props and (props.trigger or props.title) or tostring(i)
-      if type(title) ~= "string" then title = "…" end
-      local panel_key = prefix .. "/" .. key
-      local open = accordion and ctx.view.panels[panel_key] or (not accordion and current == key)
-      local indicator = accordion and (open and "▾ " or "▸ ") or (open and "● " or "○ ")
-      local region = controls.region(ctx, node.id .. "/" .. key, function()
-        if accordion then
-          ctx.view.panels[panel_key] = not open
-        else
-          ctx.view.panels[prefix] = key
-        end
-        ctx.view:refresh()
-      end, true)
-      local tab = L.text(indicator .. title, open and "OpenUIHeading" or "OpenUIButton", inside.width, region)
-      if accordion then out[#out + 1] = tab else headers[#headers + 1] = tab end
-      if open then
-        local body = props and (props.content or props.details) or item
-        local page = paint(inside, body)
-        if accordion then out[#out + 1] = page else content = page end
-      end
-    end
-  end
-  if not accordion then out = { L.flow(headers, inside.width, 2), content } end
-  return L.box(L.vertical(out, accordion and 0 or 1), ctx.width)
-end
-
-function draw.Tabs(ctx, node, p) return panel(ctx, node, p.items, false) end
-function draw.Accordion(ctx, node, p) return panel(ctx, node, p.items, true) end
-function draw.Steps(ctx, node, p) return panel(ctx, node, p.items, true) end
-function draw.Carousel(ctx, node, p) return panel(ctx, node, p.children, false) end
+function draw.Tabs(ctx, node, p) return panels.draw(ctx, node, p.items, false, paint) end
+function draw.Accordion(ctx, node, p) return panels.draw(ctx, node, p.items, true, paint) end
+draw.Steps = draw.Accordion
+function draw.Carousel(ctx, node, p) return panels.draw(ctx, node, p.children, false, paint) end
 function draw.TabItem(ctx, _, p) return L.vertical({ heading(ctx, p.trigger), paint(ctx, p.content) }) end
 draw.AccordionItem = draw.TabItem
 function draw.StepsItem(ctx, _, p) return heading(ctx, p.title, p.details) end

@@ -25,7 +25,7 @@ function M.generate(library)
     "Pass component arguments positionally. Omit trailing optional arguments and pass null to skip an intermediate one.",
     "Use double-quoted strings, numbers, booleans, null, arrays, objects and references. Dot access on an array plucks a field.",
     "Expressions support arithmetic, comparisons, &&, ||, ! and condition ? yes : no.",
-    "Declare state with $name = defaultValue. Pass $name to a $binding prop for two-way binding.",
+    "Declare state with $name = defaultValue on its own line. Pass only $name to a $binding prop for two-way binding.",
     "",
     "## Component signatures",
     "A ? marks an optional argument. Use references for subcomponents.",

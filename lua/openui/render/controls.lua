@@ -29,6 +29,7 @@ function M.writer(ctx, field)
 end
 
 local function label_or(value, fallback)
+  if model.is(value, "placeholder") then return "…" end
   local text = values.string(value)
   return text ~= "" and text or fallback
 end
@@ -60,8 +61,8 @@ local function selections(ctx, node, value, write, paint)
     if model.is(item, "element") then
       local option = item.props
       local key = option.value or option.name
-      local label = option.label or option.title or key or "…"
-      if key and toggles then
+      local label = label_or(option.label or option.title, label_or(key, "…"))
+      if type(key) == "string" and toggles then
         if options[key] == nil then options[key] = option.defaultChecked == true end
         local marker
         if node.type == "SwitchGroup" then
@@ -73,16 +74,17 @@ local function selections(ctx, node, value, write, paint)
           options[key] = not options[key]
           write(options)
         end)
-        local caption = label .. (option.description and ("  " .. option.description) or "")
+        local detail = label_or(option.description, "")
+        local caption = label .. (detail ~= "" and ("  " .. detail) or "")
         out[#out + 1] = L.text(marker .. caption, "OpenUIInput", ctx.width, region)
-      elseif key then
+      elseif type(key) == "string" then
         local active = multiple and has(options, key) or json.equal(value, key)
         if active then selected = (selected and selected .. ", " or "") .. label end
         if not option.disabled then
-          local detail = option.subtitle or option.description
+          local detail = label_or(option.subtitle or option.description, "")
           items[#items + 1] = {
             value = key,
-            label = (active and "✓ " or "") .. label .. (detail and ("  " .. detail) or ""),
+            label = (active and "✓ " or "") .. label .. (detail ~= "" and ("  " .. detail) or ""),
           }
         end
       end
@@ -102,7 +104,7 @@ local function selections(ctx, node, value, write, paint)
         write(updated)
       end)
     end)
-    out[#out + 1] = L.text("[ " .. (selected or p.placeholder or p.name) .. " ▾ ]",
+    out[#out + 1] = L.text("[ " .. (selected or label_or(p.placeholder, p.name)) .. " ▾ ]",
       "OpenUIInput", ctx.width, region)
   end
   if #out == 0 then return L.text("[ … ]", "OpenUIMuted", ctx.width) end
@@ -111,9 +113,9 @@ end
 
 local function slider(ctx, node, value, write)
   local p = node.props
-  local minimum, maximum = p.min or 0, p.max or 100
+  local minimum, maximum = tonumber(p.min) or 0, tonumber(p.max) or 100
   local low, high = math.min(minimum, maximum), math.max(minimum, maximum)
-  local step = p.step or (p.variant == "continuous" and (high - low) / 100 or 1)
+  local step = tonumber(p.step) or (p.variant == "continuous" and (high - low) / 100 or 1)
   if step <= 0 then step = 1 end
   local points = json.is_array(value) and value or p.defaultValue or {}
   local function clamp(n)
@@ -127,7 +129,7 @@ local function slider(ctx, node, value, write)
     local current = i == 1 and first or second
     local min = i == 2 and first or low
     local max = i == 1 and (second or high) or high
-    local label = (p.label or p.name) .. (second and (i == 1 and " (from)" or " (to)") or "")
+    local label = label_or(p.label, p.name) .. (second and (i == 1 and " (from)" or " (to)") or "")
     local region = M.region(ctx, node.id .. "/" .. i, function()
       local items = {}
       local function add(n)
@@ -189,7 +191,8 @@ local function text_input(ctx, node, value, write)
   local p, kind = node.props, node.type
   local password, multiline = p.type == "password", kind == "TextArea"
   local raw = values.string(value)
-  local caption = label_or(raw, p.placeholder or (kind == "DatePicker" and "YYYY-MM-DD" or p.name))
+  local fallback = kind == "DatePicker" and "YYYY-MM-DD" or p.name
+  local caption = label_or(value, label_or(p.placeholder, fallback))
   if password and raw ~= "" then caption = ("•"):rep(math.min(vim.fn.strchars(raw), 12)) end
   local region = M.region(ctx, node.id, function()
     if password then
@@ -218,6 +221,8 @@ function M.input(ctx, node, field, paint)
   local runtime = ctx.runtime
   local value, write = runtime:read_field(field, ctx.form), M.writer(ctx, field)
   local kind, block = node.type
+  if model.is(node.props.items, "placeholder") then return paint(ctx, node.props.items) end
+  if model.is(value, "placeholder") then return paint(ctx, value) end
   if kind == "Slider" then
     block = slider(ctx, node, value, write)
   elseif kind == "DatePicker" and node.props.mode == "range" then

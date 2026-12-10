@@ -30,6 +30,15 @@ function M.field(element)
   local value = props.value
   if value == nil then value = props.defaultValue end
   if value == nil and element.type == "EditableTable" then value = props.data end
+  if value == nil and (element.type == "CheckBoxGroup" or element.type == "SwitchGroup") then
+    local defaults = {}
+    for _, item in ipairs(props.items or {}) do
+      if model.is(item, "element") and item.props.name then
+        defaults[item.props.name] = item.props.defaultChecked == true
+      end
+    end
+    if next(defaults) then value = defaults end
+  end
   return { name = props.name, component_type = element.type:lower(), value = value, rules = props.rules }
 end
 

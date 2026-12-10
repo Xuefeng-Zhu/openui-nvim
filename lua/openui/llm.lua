@@ -23,7 +23,8 @@ function M.resolve(opts)
     if opts.api_key_env then
       config.api_key = vim.env[opts.api_key_env]
     else
-      config.api_key = vim.env.OPENUI_API_KEY or vim.env.NEBIUS_API_KEY
+      local key = vim.env.OPENUI_API_KEY
+      config.api_key = key and key ~= "" and key or vim.env.NEBIUS_API_KEY
     end
   end
   return config
