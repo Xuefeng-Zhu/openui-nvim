@@ -6,6 +6,8 @@ local fixtures = root .. "fixtures/1.0"
 local suites = require("conformance").run(fixtures)
 suites[#suites + 1] = require("regressions").run(fixtures)
 if vim then
+  local integrity = require("conformance").fixture_integrity(fixtures, root .. "../../openui/spec/fixtures/1.0")
+  if integrity then suites[#suites + 1] = integrity end
   suites[#suites + 1] = require("render").run(fixtures)
   if vim.fn.executable("luajit") == 1 then
     local result = vim.system({ "luajit", root .. "standalone.lua" }, { text = true }):wait()

@@ -4,7 +4,6 @@ local M = { ns = api.nvim_create_namespace("openui.view"), focus_ns = api.nvim_c
 
 function M.flatten(block)
   local rows, controls, seen, occurrences = {}, {}, {}, {}
-  local pending = false
   for y, row in ipairs(block) do
     local chunks, marks, offset = {}, {}, 0
     for _, piece in ipairs(row) do
@@ -12,7 +11,6 @@ function M.flatten(block)
       chunks[#chunks + 1] = piece.text
       if piece.hl and finish > offset then
         marks[#marks + 1] = { first = offset, last = finish, hl = piece.hl }
-        pending = pending or piece.hl == "OpenUIPending" or piece.hl == "OpenUIPendingPulse"
       end
       if piece.control and finish > offset then
         local control = seen[piece.control]
@@ -30,7 +28,7 @@ function M.flatten(block)
     rows[y] = { text = table.concat(chunks), marks = marks }
   end
   if #rows == 0 then rows[1] = { text = "", marks = {} } end
-  return rows, controls, pending
+  return rows, controls
 end
 
 local function remove(buf, row)

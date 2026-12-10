@@ -138,6 +138,30 @@ local function byte_boundaries(path, library)
   return #source + 2
 end
 
+-- Compare the full inventory and raw bytes, including library metadata and README.
+function M.fixture_integrity(local_root, upstream_root)
+  if not vim.uv.fs_stat(upstream_root) then
+    print("Official fixture integrity: skipped (sibling OpenUI checkout absent)")
+    return
+  end
+  local function files(root)
+    local paths = {}
+    for relative, kind in vim.fs.dir(root, { depth = math.huge }) do
+      if kind == "file" then paths[#paths + 1] = relative end
+    end
+    table.sort(paths)
+    return paths
+  end
+  local local_paths, upstream_paths = files(local_root), files(upstream_root)
+  assert(vim.deep_equal(local_paths, upstream_paths), "Official fixture file inventory differs")
+  for _, path in ipairs(upstream_paths) do
+    local expected = assert(json.read(upstream_root .. "/" .. path))
+    local actual = assert(json.read(local_root .. "/" .. path))
+    assert(actual == expected, "Official fixture bytes differ: " .. path)
+  end
+  return { name = "Official fixture integrity", passed = #upstream_paths, total = #upstream_paths }
+end
+
 function M.run(root)
   local library = lang.LibrarySpec.load(root .. "/library.json")
   local suites = {

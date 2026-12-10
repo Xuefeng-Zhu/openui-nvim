@@ -217,7 +217,7 @@ local function text_input(ctx, node, value, write)
 end
 
 function M.input(ctx, node, field, paint)
-  if not field then return L.text("…", "OpenUIPending", ctx.width) end
+  if not field then return {} end
   local runtime = ctx.runtime
   local value, write = runtime:read_field(field, ctx.form), M.writer(ctx, field)
   local kind, block = node.type

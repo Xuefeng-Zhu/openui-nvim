@@ -58,10 +58,7 @@ function Evaluator:reference(name, ctx)
     if local_value ~= nil then return local_value end
     if refs.is_state(name) then return present(self.state[name]) end
     local stmt = self.program.statements[name]
-    if not stmt then
-      if ctx.visual then return model.new("placeholder", { reference = name }) end
-      return nil
-    end
+    if not stmt then return nil end
     if visited[name] or origin[name] then return nil end
     if refs.is_tool(stmt) then
       if self.tool_result then return self.tool_result(name) end

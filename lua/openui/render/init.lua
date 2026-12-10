@@ -22,7 +22,6 @@ local layout = require("openui.render.layout")
 ---@field win? integer
 ---@field closed boolean
 ---@field panels table
----@field pulse boolean
 ---@field error? string
 local View = {}
 View.__index = View
@@ -43,9 +42,9 @@ function View.new(runtime, opts)
   vim.bo[buf].filetype = "openui-view"
   vim.bo[buf].modifiable = false
   local self = setmetatable({
-    runtime = runtime, opts = opts, buf = buf, closed = false, panels = {}, pulse = false,
+    runtime = runtime, opts = opts, buf = buf, closed = false, panels = {},
     rows = { { text = "", marks = {} } }, controls = {}, title = opts.title or "OpenUI",
-    timer = assert(vim.uv.new_timer()), animation = assert(vim.uv.new_timer()),
+    timer = assert(vim.uv.new_timer()),
     augroup = api.nvim_create_augroup("OpenUIView" .. buf, { clear = true }),
   }, View)
   if not runtime.frame then runtime:load(lang.StreamingParser.new(runtime.library):push("")) end
@@ -80,7 +79,6 @@ function View:_close()
   self.closed = true
   self.unsubscribe()
   stop(self.timer)
-  stop(self.animation)
   api.nvim_del_augroup_by_id(self.augroup)
   if self.opts.on_close then self.opts.on_close() end
 end
@@ -191,14 +189,13 @@ function View:refresh()
   self.timer:stop()
   self.queued = false
   local width, height = floats.bounds(self.opts)
-  local frame = self.runtime.frame
   local block = self.runtime:render_view(function(current) return components.draw(self, current, width) end)
   if self.runtime.render_error then
     local message = self.runtime.render_error.message
     block = layout.vertical({ block or {}, layout.text(message, "OpenUIError", width) }, 1)
   end
   self.block = block or {}
-  local rows, targets, pending = buffer.flatten(self.block)
+  local rows, targets = buffer.flatten(self.block)
   local saved = save_view(self.win)
   local old_focus = self.controls[self:_under_cursor() or (not saved and self.focus)]
   local previous_count = #self.rows
@@ -223,18 +220,6 @@ function View:refresh()
   local under = self:_under_cursor()
   if saved and focused and focused ~= under then self:focus_control(focused) end
   self:_focus(focused or self:_under_cursor(), true)
-  local animate = pending and not frame.program.final and self.error == nil
-  if animate and not self.animation:is_active() then
-    self.animation:start(360, 360, vim.schedule_wrap(function()
-      if not self.closed and self.animation:is_active() then
-        self.pulse = not self.pulse
-        self:request()
-      end
-    end))
-  elseif not animate then
-    self.animation:stop()
-    self.pulse = false
-  end
 end
 
 return View

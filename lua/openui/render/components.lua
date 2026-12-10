@@ -25,8 +25,7 @@ local function pending(ctx, value)
   if value and value.component then
     return L.text("[" .. value.component .. "]", "OpenUIMuted", ctx.width)
   end
-  local pulsing = ctx.view.pulse and not ctx.runtime.program.final
-  return L.text("…", pulsing and "OpenUIPendingPulse" or "OpenUIPending", ctx.width)
+  return {}
 end
 
 local function text(ctx, value, hl)
@@ -356,15 +355,14 @@ end
 function M.draw(view, frame, width)
   local ctx = { view = view, runtime = view.runtime, width = width }
   local root = frame.root
-  local presentation = not frame.program.final or #frame.program.unresolved > 0
-  if not presentation then
-    for _, err in ipairs(frame.errors) do
-      if err.code == "unknown-component" then presentation = true; break end
+  for _, err in ipairs(frame.errors) do
+    if err.code == "unknown-component" then
+      root = frame.evaluator:view_root() or root
+      break
     end
   end
-  if presentation then root = frame.evaluator:view_root() or root end
   local body = root and paint(ctx, root) or {}
-  if not root and not frame.program.final and not view.error then body = pending(ctx) end
+  if not root and not frame.program.final and not view.error then body = text(ctx, "Waiting for OpenUI…", "OpenUIMuted") end
   local reports = {}
   if view.error then reports[#reports + 1] = text(ctx, view.error, "OpenUIError") end
   if frame.program.final then
