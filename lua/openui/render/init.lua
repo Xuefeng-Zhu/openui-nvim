@@ -194,6 +194,12 @@ function View:refresh()
     local message = self.runtime.render_error.message
     block = layout.vertical({ block or {}, layout.text(message, "OpenUIError", width) }, 1)
   end
+  local frame = self.runtime.frame
+  if frame.program.final then
+    local count = #frame.errors
+    local footer = ("%d diagnostic%s"):format(count, count == 1 and "" or "s")
+    block = layout.vertical({ block or {}, layout.text(footer, "OpenUIMuted", width) }, 1)
+  end
   self.block = block or {}
   local rows, targets = buffer.flatten(self.block)
   local saved = save_view(self.win)

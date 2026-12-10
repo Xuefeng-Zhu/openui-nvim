@@ -49,10 +49,12 @@ local function snapshot(root)
     "│ Ready and stable │",
     "│ [ Continue ]     │",
     "╰──────────────────╯",
+    "",
+    "0 diagnostics",
   })
   local positions = {}
   for _, mark in ipairs(marks(view)) do
-    if mark[4].hl_group and mark[4].hl_group ~= "OpenUIBorder" then
+    if mark[2] < 6 and mark[4].hl_group and mark[4].hl_group ~= "OpenUIBorder" then
       positions[#positions + 1] = { mark[2], mark[3], mark[4].end_col, mark[4].hl_group }
     end
   end
@@ -326,6 +328,32 @@ local function file_and_replay(root)
   api.nvim_buf_delete(origin, { force = true })
 end
 
+local function source_diagnostics(root)
+  local source = api.nvim_create_buf(false, true)
+  api.nvim_set_current_buf(source)
+  api.nvim_buf_set_lines(source, 0, -1, false, {
+    "An OpenUI program.", "```openui", "root = Card([bad, good])",
+    '  bad = UnknownWidget("Broken") # comment', 'good = TextContent("Visible")', "```",
+  })
+  dofile(root .. "/../../../plugin/openui.lua")
+  vim.cmd.OpenUIFile()
+  local session = assert(chat.current())
+  local ns = assert(api.nvim_get_namespaces()["openui.source"])
+  local diagnostics = vim.diagnostic.get(source, { namespace = ns })
+  equal(#diagnostics, 1)
+  equal(diagnostics[1].code, "unknown-component")
+  equal(diagnostics[1].lnum, 3)
+  equal(diagnostics[1].col, 2)
+  assert(content(session.view):find("1 diagnostic", 1, true))
+  api.nvim_buf_set_lines(source, 3, 4, false, { 'bad = TextContent("Fixed")' })
+  api.nvim_exec_autocmds("TextChanged", { buffer = source })
+  equal(#vim.diagnostic.get(source, { namespace = ns }), 0)
+  session.view:refresh()
+  assert(content(session.view):find("0 diagnostics", 1, true))
+  session:close()
+  api.nvim_buf_delete(source, { force = true })
+end
+
 local function live_patch(root)
   local source_buf = api.nvim_create_buf(false, true)
   api.nvim_set_current_buf(source_buf)
@@ -448,6 +476,7 @@ function M.run(root)
     { "query and mutation lifecycle with keyboard retry", tools_in_float },
     { "panels and unknown components", panels_and_unknown },
     { "choices, switches, slider and table edits", choices_and_table },
+    { "source diagnostics and float count", function() source_diagnostics(root) end },
     { "completed patch updates an open float", function() live_patch(root) end },
     { "file updates and replay", function() file_and_replay(root) end },
     { "follow-up and URLs", conversation },

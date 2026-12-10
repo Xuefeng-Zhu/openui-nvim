@@ -5,8 +5,10 @@ local lang = require("openui.lang")
 local llm = require("openui.llm")
 local source_text = require("openui.lang.source")
 local View = require("openui.render")
+local diagnostics = require("openui.render.diagnostics")
 local M = {}
 local sessions = {}
+local previews = {}
 
 local Session = {}
 Session.__index = Session
@@ -102,6 +104,7 @@ local function session(opts, suffix)
     self:_cancel()
     self.runtime:close()
     if self.group then api.nvim_del_augroup_by_id(self.group) end
+    if self.close_source then self.close_source() end
     if on_close then on_close() end
   end
   self.view = View.new(self.runtime, view_opts)
@@ -214,9 +217,29 @@ function M.file(path, opts)
     changedtick = tick
     preview:_cancel()
     preview.messages = {}
-    preview.source = table.concat(api.nvim_buf_get_lines(origin, 0, -1, false), "\n")
-    preview.runtime:load(preview.source)
+    local lines = api.nvim_buf_get_lines(origin, 0, -1, false)
+    preview.source = table.concat(lines, "\n")
+    local frame = preview.runtime:load(preview.source)
+    preview.source_diagnostics = function() diagnostics.publish(origin, lines, frame) end
+    if previews[origin][#previews[origin]] == preview then preview.source_diagnostics() end
     preview.view:set_status(preview.title)
+  end
+  local watching = previews[origin] or {}
+  watching[#watching + 1] = preview
+  previews[origin] = watching
+  preview.close_source = function()
+    local owner = watching[#watching] == preview
+    for i, candidate in ipairs(watching) do
+      if candidate == preview then table.remove(watching, i); break end
+    end
+    if #watching == 0 then previews[origin] = nil end
+    if owner and api.nvim_buf_is_valid(origin) then
+      if #watching > 0 then
+        watching[#watching].source_diagnostics()
+      else
+        vim.diagnostic.reset(diagnostics.ns, origin)
+      end
+    end
   end
   preview.group = api.nvim_create_augroup("OpenUISource" .. preview.view.buf, { clear = true })
   api.nvim_create_autocmd({ "TextChanged", "TextChangedI", "TextChangedP" }, {
