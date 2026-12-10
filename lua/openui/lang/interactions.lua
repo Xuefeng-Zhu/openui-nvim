@@ -1,0 +1,78 @@
+---Renderer-facing lookup and dispatch shared by headless and native controls.
+local json = require("openui.lang.json")
+local model = require("openui.lang.model")
+local values = require("openui.lang.values")
+
+local M = {}
+local input_types = {
+  Input = true, TextArea = true, Select = true, DatePicker = true, Slider = true, CheckBoxGroup = true,
+  RadioGroup = true, SwitchGroup = true, Chips = true, OptionCards = true, EditableTable = true,
+}
+local button_types = { Button = true, IconButton = true, FollowUpItem = true }
+
+---Walk rendered components in prop order and pass along the closest form scope.
+function M.walk(root, visit, form)
+  if model.is(root, "element") then
+    visit(root, form)
+    if root.type == "Form" then form = values.string(root.props.name) end
+    M.walk(root.props, visit, form)
+  elseif json.is_array(root) then
+    for _, item in ipairs(root) do M.walk(item, visit, form) end
+  elseif json.kind(root) == "object" and not model.is(root, "action")
+    and not model.is(root, "binding") then
+    for _, key in ipairs(json.keys(root)) do M.walk(root[key], visit, form) end
+  end
+end
+
+function M.field(element)
+  local props = element.props
+  if not input_types[element.type] or type(props.name) ~= "string" then return nil end
+  local value = props.value
+  if value == nil then value = props.defaultValue end
+  return { name = props.name, component_type = element.type:lower(), value = value, rules = props.rules }
+end
+
+function M.fields(root, form)
+  local fields = {}
+  M.walk(root, function(element, scope)
+    if form == scope then
+      local field = M.field(element)
+      if field then fields[#fields + 1] = field end
+    end
+  end)
+  return fields
+end
+
+function M.find(root, id, predicate)
+  local match, scope
+  M.walk(root, function(element, form)
+    if not match and (element.id == id or element.statement_id == id)
+      and (not predicate or predicate(element)) then
+      match, scope = element, form
+    end
+  end)
+  return match, scope
+end
+
+function M.write(runtime, id, value)
+  local element, form = M.find(runtime.frame.root, id, function(item) return M.field(item) ~= nil end)
+  assert(element, "No rendered input named " .. id)
+  return runtime:write_field(M.field(element), value, form)
+end
+
+---Activate the exact element and scope retained by a native button callback.
+function M.activate(runtime, element, form, done)
+  local action = element.props.action or element.props.share
+  if action == nil and element.type == "Button" then
+    action = model.action("ToAssistant", { values.string(element.props.label) })
+  end
+  return runtime:dispatch(action, form, M.fields(runtime.frame.root, form), done)
+end
+
+function M.click(runtime, id, done)
+  local element, form = M.find(runtime.frame.root, id, function(item) return button_types[item.type] end)
+  assert(element, "No rendered button named " .. id)
+  return M.activate(runtime, element, form, done)
+end
+
+return M
