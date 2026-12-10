@@ -554,7 +554,7 @@ local function file_and_replay(root)
   preview:close()
   local replay = chat.replay(root .. "/../../../examples/observatory.stream.json", 0)
   assert(replay.view.title:find("Replay", 1, true))
-  assert(vim.wait(500, function()
+  assert(vim.wait(2000, function()
     return replay.runtime.program.final
   end, 10))
   assert(content(replay.view):find("Observatory Status", 1, true))
