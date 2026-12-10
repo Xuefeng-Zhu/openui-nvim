@@ -15,6 +15,7 @@ Session.__index = Session
 
 ---@class OpenUIOptions: OpenUILLMOptions
 ---@field library? OpenUILibrarySpec
+---@field theme? table OpenUI highlight overrides with optional light and dark tables.
 ---@field window? OpenUIViewOptions
 ---@field runtime? OpenUIRuntimeOptions
 ---@field on_to_assistant? fun(event: table, session: OpenUISession) Override the next chat turn.

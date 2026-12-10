@@ -206,6 +206,47 @@ tail = TextContent("After")
   view:close()
 end
 
+local function themed_float()
+  local openui = require("openui")
+  local background, truecolor = vim.o.background, vim.o.termguicolors
+  local function highlight(name)
+    return api.nvim_get_hl(0, { name = name, link = true })
+  end
+  vim.o.termguicolors = false
+  vim.cmd.colorscheme("default")
+  openui.setup({
+    theme = {
+      OpenUIInput = "Underline",
+      light = { OpenUIHeading = { fg = "#222222", ctermfg = 4 } },
+      dark = { OpenUIHeading = { fg = "#eeeeee", ctermfg = 7 } },
+    },
+    window = { border = "single", max_width = 30 },
+  })
+  local source = api.nvim_create_buf(false, true)
+  api.nvim_set_current_buf(source)
+  api.nvim_buf_set_lines(source, 0, -1, false, {
+    'root = Card([CardHeader("Heading"), TextContent("A long line that wraps at the configured width")])',
+  })
+  local session = openui.file()
+  local config = api.nvim_win_get_config(session.view.win)
+  assert(config.width <= 30)
+  equal(config.border[1], "┌")
+  for _, style in ipairs({ { "light", 0x222222, 4 }, { "dark", 0xeeeeee, 7 } }) do
+    vim.o.background = style[1]
+    api.nvim_exec_autocmds("ColorScheme", {})
+    equal(highlight("OpenUIHeading").fg, style[2])
+    equal(highlight("OpenUIHeading").ctermfg, style[3])
+    equal(highlight("OpenUIInput").link, "Underline")
+    assert(not vim.o.termguicolors)
+    assert(content(session.view):find("Heading", 1, true))
+  end
+  session:close()
+  api.nvim_buf_delete(source, { force = true })
+  openui.setup()
+  vim.o.background, vim.o.termguicolors = background, truecolor
+  equal(highlight("OpenUIHeading").link, "Title")
+end
+
 local function tools_in_float()
   local requests = {}
   local provider = {
@@ -535,6 +576,7 @@ function M.run(root)
     { "validation and keyboard focus", validation },
     { "streaming diff and cursor", streaming },
     { "stable regions across streaming and edits", stable_regions },
+    { "theme in light and dark with terminal colors", themed_float },
     { "query and mutation lifecycle with keyboard retry", tools_in_float },
     { "panels and unknown components", panels_and_unknown },
     { "choices, switches, slider and table edits", choices_and_table },

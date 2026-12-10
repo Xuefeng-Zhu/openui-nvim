@@ -6,7 +6,7 @@ local config = {}
 ---@param opts? OpenUIOptions
 function M.setup(opts)
   config = opts or {}
-  require("openui.render.highlights").define()
+  require("openui.render.highlights").setup(config.theme)
 end
 
 function M.register_component(name, definition)

@@ -57,7 +57,6 @@ function View.new(runtime, opts)
     group = self.augroup,
     callback = function() self:request() end,
   })
-  api.nvim_create_autocmd("ColorScheme", { group = self.augroup, callback = highlights.define })
   api.nvim_create_autocmd("CursorMoved", {
     group = self.augroup, buffer = buf,
     callback = function() self:_focus(self:_under_cursor()) end,
