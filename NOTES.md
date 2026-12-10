@@ -33,9 +33,9 @@ stylua --check lua plugin tests examples
 luacheck lua plugin tests examples
 ```
 
-CI runs the same test command on Neovim stable and nightly, with StyLua and
-Luacheck in a separate job. The example replays a form response, writes an
-input, and dispatches its button action.
+CI runs the same test command on Neovim 0.10.0, stable, and nightly, with
+StyLua and Luacheck in a separate job. The Lua streaming example replays a
+form response, writes an input, and dispatches its button action.
 
 | Suite | Passing |
 | --- | ---: |
@@ -43,7 +43,7 @@ input, and dispatches its button action.
 | OpenUI Lang 1.0 level 2 headless interactions | 12 / 12 |
 | Streaming fixtures | 4 / 4 |
 | Language regressions | 9 / 9 |
-| Neovim renderer and streaming | 21 / 21 |
+| Neovim renderer and streaming | 22 / 22 |
 | Upstream fixture file inventory and bytes | 144 / 144 |
 | Standalone LuaJIT core | 1 / 1 |
 

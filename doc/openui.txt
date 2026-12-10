@@ -6,21 +6,22 @@ buffers, extmarks, and input prompts, and can draw a response as it streams.
 ==============================================================================
 Installation                                               *openui-install*
 
-Use Neovim 0.10 or newer. Chat requires curl 7.76 or newer. File preview
+Use Neovim 0.10.0 or newer. Chat requires curl 7.76.0 or newer. File preview
 and recorded streams work offline.
 
 lazy.nvim >lua
-    { "burnthechat/openui-nvim", opts = {} }
+    { "Xuefeng-Zhu/openui-nvim", opts = {} }
 <
 packer.nvim >lua
-    use { "burnthechat/openui-nvim", config = function()
+    use { "Xuefeng-Zhu/openui-nvim", config = function()
       require("openui").setup()
     end }
 <
 vim-plug >vim
-    Plug 'burnthechat/openui-nvim'
+    Plug 'Xuefeng-Zhu/openui-nvim'
 <
 Run |:checkhealth| openui to check the installation and chat configuration.
+From a checkout, run nvim -u examples/minimal_init.lua for the offline demo.
 
 ==============================================================================
 Commands                                                  *openui-commands*
