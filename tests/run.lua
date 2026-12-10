@@ -11,8 +11,7 @@ local fixtures = root .. "fixtures/1.0"
 local suites = require("conformance").run(fixtures)
 suites[#suites + 1] = require("regressions").run(fixtures)
 if vim then
-  local integrity =
-    require("conformance").fixture_integrity(fixtures, root .. "../../openui/spec/fixtures/1.0")
+  local integrity = require("conformance").fixture_integrity(fixtures, root .. "../../openui")
   if integrity then
     suites[#suites + 1] = integrity
   end

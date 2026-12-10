@@ -633,13 +633,15 @@ function M.draw(view, frame, width)
   end
   if frame.program.final then
     for _, err in ipairs(frame.errors) do
-      reports[#reports + 1] = text(
-        ctx,
-        (err.statementId and (err.statementId .. " · ") or "") .. err.message,
-        err.code == "unknown-component" and "OpenUIMuted"
-          or err.severity == "warning" and "OpenUIWarning"
-          or "OpenUIError"
-      )
+      if err.code ~= "render-error" then
+        reports[#reports + 1] = text(
+          ctx,
+          (err.statementId and (err.statementId .. " · ") or "") .. err.message,
+          err.code == "unknown-component" and "OpenUIMuted"
+            or err.severity == "warning" and "OpenUIWarning"
+            or "OpenUIError"
+        )
+      end
     end
     if #frame.program.unresolved > 0 then
       reports[#reports + 1] =

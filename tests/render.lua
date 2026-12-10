@@ -285,6 +285,31 @@ tail = TextContent("Tail", "small")
   view:close()
 end
 
+local function pending_required_props()
+  local runtime, parser = lang.Runtime.new(), lang.StreamingParser.new()
+  local frame = runtime:load(parser:push([[
+root = Card([notice, late, ready])
+notice = Callout("warning", title, "Read the instructions")
+ready = TextContent("Ready")
+]]))
+  local view = View.new(runtime, { window = false })
+  equal(#frame.errors, 0)
+  assert(content(view):find("Ready", 1, true))
+  assert(not content(view):find("Read the instructions", 1, true))
+  assert(not content(view):find("…", 1, true))
+  runtime:load(parser:push([[
+title = "Review"
+late = TextContent("Resolved")
+]]))
+  view:refresh()
+  assert(content(view):find("Warning: Review", 1, true))
+  assert(content(view):find("Resolved", 1, true))
+  runtime:load(parser:finish())
+  view:refresh()
+  equal(#runtime.frame.errors, 0)
+  view:close()
+end
+
 local function stable_regions()
   local runtime, parser = lang.Runtime.new(), lang.StreamingParser.new()
   local first = [[
@@ -646,6 +671,9 @@ local function custom_library(root)
     order = { "title", "children", "action" },
     description = "A card with a record button.",
     render = function(ctx, props, children)
+      if props.title == "Throw" then
+        error("Example component failed", 0)
+      end
       return ctx.stack({
         ctx.text(props.title, "OpenUIHeading"),
         ctx.render(children),
@@ -669,6 +697,16 @@ local function custom_library(root)
   key("<CR>")
   equal(called.event.params, { text = "Hello", flag = true })
   assert(called.session == session and observed == called.event)
+
+  session:apply_patch('root = NoteCard("Throw", [TextContent("Child content")])')
+  local failed = table.concat(api.nvim_buf_get_lines(session.view.buf, 0, -1, false), "\n")
+  assert(failed:find("Custom card", 1, true))
+  assert(failed:find("Example component failed", 1, true))
+  assert(failed:find("1 diagnostic", 1, true))
+  session:apply_patch('root = NoteCard("Recovered", [TextContent("Child content")])')
+  assert(content(session.view):find("Recovered", 1, true))
+  assert(content(session.view):find("0 diagnostics", 1, true))
+  assert(not content(session.view):find("Example component failed", 1, true))
 
   local prompt = openui.system_prompt()
   assert(
@@ -787,6 +825,7 @@ function M.run(root)
     },
     { "validation and keyboard focus", validation },
     { "streaming diff and cursor", streaming },
+    { "pending required props omit the component", pending_required_props },
     { "stable regions across streaming and edits", stable_regions },
     { "all nine validation rules block native submission", all_validation_rules },
     { "keyboard focus and plain-text description without true color", accessibility },

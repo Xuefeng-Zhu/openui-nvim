@@ -172,11 +172,12 @@ local function byte_boundaries(path, library)
 end
 
 -- Compare the full inventory and raw bytes, including library metadata and README.
-function M.fixture_integrity(local_root, upstream_root)
-  if not vim.uv.fs_stat(upstream_root) then
+function M.fixture_integrity(local_root, upstream)
+  if not vim.uv.fs_stat(upstream) then
     print("Official fixture integrity: skipped (sibling OpenUI checkout absent)")
     return
   end
+  local upstream_root = upstream .. "/spec/fixtures/1.0"
   local function files(root)
     local paths = {}
     for relative, kind in vim.fs.dir(root, { depth = math.huge }) do

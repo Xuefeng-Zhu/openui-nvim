@@ -273,7 +273,7 @@ function Evaluator:component(expr, ctx)
         prop_ctx = context(prop_ctx, { visual = false })
       end
       value, bad = self:parameter(self:value(prop, prop_ctx), param, prop_ctx, true)
-      if value == nil and param.required and (bad or self.final) then
+      if value == nil and param.required then
         if not bad and prop and prop.tag ~= "discard" then
           self:error(
             prop_ctx,
