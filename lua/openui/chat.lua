@@ -1,2 +1,256 @@
----Phase 2 will connect streamed assistant responses and OpenUI action events.
-return {}
+---Connect completions, file buffers and recordings to one runtime and float.
+local api = vim.api
+local json = require("openui.lang.json")
+local lang = require("openui.lang")
+local llm = require("openui.llm")
+local source_text = require("openui.lang.source")
+local View = require("openui.render")
+local M = {}
+
+local Session = {}
+Session.__index = Session
+
+---@class OpenUIOptions: OpenUILLMOptions
+---@field library? OpenUILibrarySpec
+---@field window? OpenUIViewOptions
+---@field runtime? OpenUIRuntimeOptions
+---@field on_to_assistant? fun(event: table, session: OpenUISession) Override the next chat turn.
+---@field on_action? fun(event: table, session: OpenUISession) Observe dispatched events.
+
+---@class OpenUISession
+---@field opts OpenUIOptions
+---@field runtime OpenUIRuntime
+---@field view OpenUIView
+---@field messages {role: string, content: string}[]
+---@field active? table
+---@field source? string
+---@field group? integer
+
+local function after(ms, callback)
+  local timer = vim.defer_fn(callback, ms)
+  return function()
+    if not timer:is_closing() then
+      timer:stop()
+      timer:close()
+    end
+  end
+end
+
+local function open_url(event)
+  local url = event.params.url
+  local scheme = type(url) == "string" and url:match("^([%a][%w+.-]*):")
+  if not scheme or url:find("%c") then error("OpenUI action requires an absolute URL", 0) end
+  scheme = scheme:lower()
+  if scheme ~= "http" and scheme ~= "https" and scheme ~= "mailto" then
+    error("Unsupported OpenUI URL scheme " .. scheme, 0)
+  end
+  local _, err = vim.ui.open(url)
+  if err then error(err, 0) end
+end
+
+function Session:_event(event)
+  if self.opts.on_action then self.opts.on_action(event, self) end
+  if event.type == "open_url" then
+    open_url(event)
+  elseif event.type == "continue_conversation" then
+    if self.opts.on_to_assistant then
+      self.opts.on_to_assistant(event, self)
+    else
+      local message = event.humanFriendlyMessage
+      local context = json.array({ "User clicked: " .. message, event.formState, event.params.context })
+      local content = message .. "\ncontext and form values = " .. json.encode(context)
+      -- Finish the action plan before a new program changes the runtime epoch.
+      vim.schedule(function()
+        if not self.view.closed and not self.active then self:ask(content) end
+      end)
+    end
+  end
+end
+
+function Session:_cancel()
+  local active = self.active
+  self.active = nil
+  if active and active.cancel then active.cancel() end
+end
+
+function Session:close()
+  self.view:close()
+end
+
+local function session(opts, suffix)
+  opts = opts or {}
+  local window = opts.window or {}
+  local base = window.title or "OpenUI"
+  local self = setmetatable({ opts = opts, messages = {}, base = base, title = base .. (suffix or "") }, Session)
+  local runtime_opts = vim.tbl_extend("force", {
+    schedule = function(seconds, callback)
+      return after(math.floor(seconds * 1000), callback)
+    end,
+  }, opts.runtime or {})
+  local on_event = runtime_opts.on_event
+  runtime_opts.on_event = function(event)
+    if on_event then on_event(event) end
+    self:_event(event)
+  end
+  self.runtime = lang.Runtime.new(opts.library, runtime_opts)
+  self.runtime:start()
+  local view_opts = vim.tbl_extend("force", window, { title = self.title })
+  local on_close = view_opts.on_close
+  view_opts.on_close = function()
+    self:_cancel()
+    self.runtime:close()
+    if self.group then api.nvim_del_augroup_by_id(self.group) end
+    if on_close then on_close() end
+  end
+  self.view = View.new(self.runtime, view_opts)
+  return self
+end
+
+function Session:_begin(title)
+  local active = { parser = lang.StreamingParser.new(self.runtime.library) }
+  self.active = active
+  self.view:set_status(title)
+  self.runtime:load(active.parser:push(""))
+  return active
+end
+
+function Session:_chunk(active, text)
+  if self.active == active then self.runtime:load(active.parser:push(text)) end
+end
+
+function Session:_finish(active, title, err)
+  if self.active ~= active then return false end
+  self.active = nil
+  local parser = active.parser
+  self.source = source_text.content(parser.source, true)
+  self.runtime:load(parser:finish())
+  self.view:set_status(title, err)
+  self.view:refresh()
+  return true
+end
+
+---@param content string
+function Session:ask(content)
+  if self.view.closed or self.active or vim.trim(content) == "" then return false end
+  if #self.messages == 0 and self.source and self.source ~= "" then
+    self.messages[1] = { role = "assistant", content = self.source }
+  end
+  local messages = { { role = "system", content = llm.system_prompt(self.runtime.library) } }
+  vim.list_extend(messages, self.messages)
+  local errors = self.runtime.program.final and self.runtime.frame.errors or {}
+  if #errors > 0 then content = content .. "\nOpenUI errors from the previous answer = " .. json.encode(errors) end
+  local user = { role = "user", content = content }
+  messages[#messages + 1] = user
+  local active = self:_begin(self.base .. " · Streaming")
+  local ok, cancel = pcall(llm.stream, self.opts, messages, function(chunk)
+    self:_chunk(active, chunk)
+  end, function(err)
+    if self:_finish(active, err and (self.base .. " · Error") or self.base, err) and not err then
+      self.messages[#self.messages + 1] = user
+      self.messages[#self.messages + 1] = { role = "assistant", content = self.source }
+    end
+  end)
+  if ok then active.cancel = cancel else self:_finish(active, self.base .. " · Error", tostring(cancel)) end
+  return true
+end
+
+---@param prompt string
+---@param opts? OpenUIOptions
+---@return OpenUISession
+function M.open(prompt, opts)
+  assert(vim.trim(prompt) ~= "", "Provide a prompt to :OpenUI")
+  local chat = session(opts)
+  chat:ask(prompt)
+  return chat
+end
+
+---@param path? string
+---@param opts? OpenUIOptions
+---@return OpenUISession
+function M.file(path, opts)
+  local origin = api.nvim_get_current_buf()
+  if path and path ~= "" then
+    local absolute = vim.fn.fnamemodify(vim.fn.expand(path), ":p")
+    local existing = vim.fn.bufnr(absolute)
+    assert((existing > 0 and api.nvim_buf_is_loaded(existing)) or vim.fn.filereadable(absolute) == 1,
+      "Cannot read " .. absolute)
+    origin = existing > 0 and existing or vim.fn.bufadd(absolute)
+    vim.fn.bufload(origin)
+  end
+  local name = api.nvim_buf_get_name(origin)
+  local label = name ~= "" and vim.fn.fnamemodify(name, ":t") or "Buffer"
+  local preview = session(opts, " · " .. label)
+  local changedtick
+  local function update()
+    if preview.view.closed then return end
+    local tick = api.nvim_buf_get_changedtick(origin)
+    if changedtick == tick then return end
+    changedtick = tick
+    preview:_cancel()
+    preview.messages = {}
+    preview.source = table.concat(api.nvim_buf_get_lines(origin, 0, -1, false), "\n")
+    preview.runtime:load(preview.source)
+    preview.view:set_status(preview.title)
+  end
+  preview.group = api.nvim_create_augroup("OpenUISource" .. preview.view.buf, { clear = true })
+  api.nvim_create_autocmd({ "TextChanged", "TextChangedI", "TextChangedP" }, {
+    group = preview.group, buffer = origin, callback = update,
+  })
+  api.nvim_create_autocmd("BufWipeout", {
+    group = preview.group, buffer = origin, once = true,
+    callback = function() vim.schedule(function() preview:close() end) end,
+  })
+  update()
+  preview.view:refresh()
+  return preview
+end
+
+local function recording(path)
+  local contents, err = json.read(vim.fn.expand(path))
+  assert(contents, err)
+  local data = json.decode(contents)
+  local chunks = type(data) == "table" and (data.chunks or data)
+  assert(json.is_array(chunks) and #chunks > 0, "Replay file must contain a nonempty JSON chunks array")
+  local result = {}
+  for i, chunk in ipairs(chunks) do
+    local text, delay
+    if type(chunk) == "table" then text, delay = chunk.text, chunk.delay_ms else text = chunk end
+    assert(type(text) == "string", "Missing replay chunk text at index " .. i)
+    assert(delay == nil or (type(delay) == "number" and delay >= 0 and delay < math.huge),
+      "Invalid delay_ms at index " .. i)
+    result[i] = { text = text, delay = delay }
+  end
+  return result
+end
+
+---@param path string
+---@param ms? integer Fixed delay overriding the recorded timing.
+---@param opts? OpenUIOptions
+---@return OpenUISession
+function M.replay(path, ms, opts)
+  assert(ms == nil or (type(ms) == "number" and ms >= 0 and ms < math.huge and ms % 1 == 0),
+    "Replay delay must be a nonnegative integer")
+  local chunks = recording(path)
+  local replay = session(opts, " · Replay")
+  local active = replay:_begin(replay.title)
+  local function delay(i)
+    return ms or math.floor(chunks[i].delay or 45)
+  end
+  local i = 1
+  local function tick()
+    if replay.active ~= active then return end
+    repeat
+      replay:_chunk(active, chunks[i].text)
+      i = i + 1
+    until i > #chunks or delay(i) > 0
+    if i > #chunks then
+      replay:_finish(active, replay.title .. " complete")
+    else
+      active.cancel = after(delay(i), tick)
+    end
+  end
+  active.cancel = after(0, tick)
+  return replay
+end
+
+return M

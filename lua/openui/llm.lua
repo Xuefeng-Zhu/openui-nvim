@@ -90,7 +90,8 @@ function M.stream(config, messages, on_chunk, on_done)
       return
     end
     if event.error and event.error ~= vim.NIL then
-      failure = type(event.error) == "table" and event.error.message or "Provider returned a stream error"
+      local message = type(event.error) == "table" and event.error.message or event.error
+      failure = type(message) == "string" and message or "Provider returned a stream error"
       return
     end
     for _, choice in ipairs(type(event.choices) == "table" and event.choices or {}) do
