@@ -563,6 +563,23 @@ local function file_and_replay(root)
   api.nvim_buf_delete(origin, { force = true })
 end
 
+local function bundled_examples(root)
+  local directory = root .. "/../../../examples"
+  local paths = vim.fn.globpath(directory, "*.openui", false, true)
+  assert(#paths > 0, "No bundled OpenUI examples found")
+  for _, path in ipairs(paths) do
+    local session = require("openui").file(path)
+    local ok, err = pcall(function()
+      assert(session.runtime.frame.root, "No rendered root")
+      equal(session.runtime.frame.errors, json.array({}))
+      assert(content(session.view):find("0 diagnostics", 1, true))
+    end)
+    session:close()
+    api.nvim_buf_delete(vim.fn.bufnr(path), { force = true })
+    assert(ok, path .. ": " .. tostring(err))
+  end
+end
+
 local function source_diagnostics(root)
   local source = api.nvim_create_buf(false, true)
   api.nvim_set_current_buf(source)
@@ -887,6 +904,12 @@ function M.run(root)
       "file updates and replay",
       function()
         file_and_replay(root)
+      end,
+    },
+    {
+      "bundled OpenUI examples",
+      function()
+        bundled_examples(root)
       end,
     },
     { "follow-up and URLs", conversation },
