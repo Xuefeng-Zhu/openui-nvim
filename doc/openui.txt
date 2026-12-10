@@ -1,0 +1,144 @@
+*openui.txt*                OpenUI Lang in Neovim
+
+OpenUI renders OpenUI Lang 1.0 in a floating scratch window. It uses native
+buffers, extmarks, and input prompts, and can draw a response as it streams.
+
+==============================================================================
+Installation                                               *openui-install*
+
+Use Neovim 0.10 or newer. Chat requires curl 7.76 or newer. File preview
+and recorded streams work offline.
+
+lazy.nvim >lua
+    { "burnthechat/openui-nvim", opts = {} }
+<
+packer.nvim >lua
+    use { "burnthechat/openui-nvim", config = function()
+      require("openui").setup()
+    end }
+<
+vim-plug >vim
+    Plug 'burnthechat/openui-nvim'
+<
+Run |:checkhealth| openui to check the installation and chat configuration.
+
+==============================================================================
+Commands                                                  *openui-commands*
+
+:OpenUI {prompt}                                                  *:OpenUI*
+    Send a prompt to a Chat Completions endpoint and draw the response as it
+    arrives. Buttons with @ToAssistant send their message, context, and form
+    values as a new turn in the same float.
+
+:OpenUIFile [path]                                             *:OpenUIFile*
+    Render an OpenUI file or the current buffer. The preview follows edits in
+    the source buffer. Switch back to the source window with CTRL-W p to edit.
+    When given a path, the command reads the existing buffer for that path,
+    including any unsaved edits.
+
+:OpenUIReplay {file} [ms]                                    *:OpenUIReplay*
+    Play a recorded stream in a float titled "OpenUI · Replay". The recording
+    may be a JSON array of strings or an object with a chunks array. Entries
+    can be strings or objects with text and an optional delay_ms. The delay
+    is measured from the previous entry. Strings default to 45 ms. Supply
+    ms to use a fixed interval, or 0 to render the whole recording immediately.
+
+From the plugin checkout, try these commands. The replay contains text deltas
+and relative timings captured from a real Nebius completion. >
+    :OpenUIFile examples/dashboard.openui
+    :OpenUIFile examples/contact.openui
+    :OpenUIFile examples/streaming.openui
+    :OpenUIReplay examples/observatory.stream.json 60
+    :OpenUI Make a compact dashboard with a table and two follow-up buttons.
+<
+==============================================================================
+Navigation                                                    *openui-keys*
+
+    <Tab>       Focus the next control.
+    <S-Tab>     Focus the previous control.
+    <CR>        Activate the control under the cursor, or focus the next one.
+    q, <Esc>    Close the float and cancel pending streaming work.
+
+Use normal cursor movement and scrolling in the scratch window. Enter opens
+the editor's |vim.ui.input()| or |vim.ui.select()| for text and choice fields.
+In a textarea prompt, use \n for a line break and \\ for a literal backslash.
+Checkboxes and switches toggle directly. Enter also changes tabs, expands
+steps and accordion sections, and edits cells in an EditableTable. Validation
+messages appear below the corresponding fields.
+
+Images appear as alt text. Charts use Unicode bars, sparklines, or coordinates.
+Markdown text supports headings, lists, quotes, emphasis, code, and link
+labels. @OpenUrl passes HTTP, HTTPS, and mailto URLs to |vim.ui.open()|.
+
+==============================================================================
+Configuration                                                 *openui-setup*
+
+Call require("openui").setup(opts) from your Neovim configuration. All options
+are optional. For example >lua
+    require("openui").setup({
+      base_url = "https://api.tokenfactory.nebius.com/v1",
+      model = "Qwen/Qwen3-30B-A3B-Instruct-2507",
+      api_key_env = "NEBIUS_API_KEY",
+      window = {
+        border = "rounded",
+        max_width = 92,
+        throttle_ms = 40,
+      },
+    })
+<
+Use api_key for an explicit key or api_key_env to select an environment
+variable. When both are omitted, the provider key is read from OPENUI_API_KEY
+and then NEBIUS_API_KEY. A key can be omitted for a server that accepts
+unauthenticated requests. Set base_url to the API prefix before
+/chat/completions. timeout is the curl timeout in seconds (90 by default).
+max_tokens sets the optional output token limit.
+
+The window table accepts border, title, max_width, max_height, and throttle_ms.
+The default maximum height is 75 percent of the editor height. The renderer
+sizes the window to its contents within these limits.
+
+on_to_assistant(event, session) takes over continue_conversation handling.
+on_action(event, session) observes all events dispatched to the host. These
+callbacks receive the language runtime's event, including humanFriendlyMessage,
+params, and formState. session:ask(text) starts a turn when the session is idle.
+For example, to handle submission locally >lua
+    require("openui").setup({
+      on_to_assistant = function(event)
+        vim.notify(event.humanFriendlyMessage)
+      end,
+    })
+<
+The optional runtime table passes settings to OpenUI Lang, including functions
+and a tool provider for programs you load locally. The optional library setting
+accepts a LibrarySpec instance. Chat generates its system prompt from the
+library's ordered signatures, descriptions, built-ins, and examples.
+
+Edit the default OpenUI* highlights with |nvim_set_hl()| or |:highlight|. Set
+overrides after loading your colorscheme. For example >vim
+    highlight! link OpenUIHeading Title
+    highlight! link OpenUIFocus Visual
+    highlight! link OpenUIError DiagnosticError
+<
+Other groups include OpenUINormal, OpenUIBorder, OpenUITitle, OpenUIPending,
+OpenUIPendingPulse, OpenUIButton, OpenUIInput, OpenUICode, and OpenUIChart.
+
+==============================================================================
+Lua API                                                         *openui-api*
+
+require("openui").open(prompt) starts a chat and returns a session.
+require("openui").file([path]) and require("openui").replay(path [, ms]) return
+sessions for local sources. A session exposes runtime and view. Call
+session:close() to close its float and release its timers.
+
+To render into a buffer from your own Neovim code >lua
+    local lang = require("openui").lang
+    local runtime = lang.Runtime.new()
+    runtime:load([[root = Card([TextContent("Hello from Neovim")])]])
+    local view = require("openui.render").new(runtime)
+<
+Pass { window = false } as the second argument to render to view.buf without
+opening a float. The view subscribes to runtime frames. After
+runtime:load(program), use view:refresh() if you need a synchronous buffer
+update. Call view:close() to remove the subscription and buffer.
+
+ vim:tw=78:ts=8:noet:ft=help:norl:

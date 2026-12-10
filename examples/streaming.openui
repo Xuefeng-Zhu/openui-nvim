@@ -1,0 +1,13 @@
+// Paste these statements into an OpenUI source buffer in order to reveal each region.
+root = Stack([header, panel, summary, nextSteps, links])
+header = CardHeader("Observatory evening briefing", "Local forecast and instrument readiness")
+panel = Card([forecastTitle, forecast, image])
+forecastTitle = InlineHeader("Visibility", "Forecast for tonight")
+forecast = LineChart(["20:00", "21:00", "22:00", "23:00"], [clouds])
+clouds = Series("Cloud cover (%)", [30, 18, 8, 12])
+image = Image("Western horizon from the observatory dome")
+summary = Callout("info", "First light", "The earliest clear observation window starts at 22:00.")
+nextSteps = Steps([setup, observe])
+setup = StepsItem("Prepare", "Check the mount and align the finder.")
+observe = StepsItem("Observe", "Start with the western sky.")
+links = FollowUpBlock([FollowUpItem("Show the detailed forecast"), FollowUpItem("Plan an observation")])

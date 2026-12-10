@@ -1,0 +1,281 @@
+local api = vim.api
+local buffer = require("openui.render.buffer")
+local chat = require("openui.chat")
+local json = require("openui.lang.json")
+local lang = require("openui.lang")
+local llm = require("openui.llm")
+local View = require("openui.render")
+local M = {}
+
+local function equal(actual, expected)
+  assert(json.equal(actual, expected), ("expected %s\nactual   %s"):format(json.encode(expected), json.encode(actual)))
+end
+
+local function lines(view)
+  assert(not view.runtime.render_error, vim.inspect(view.runtime.render_error))
+  return api.nvim_buf_get_lines(view.buf, 0, -1, false)
+end
+
+local function content(view)
+  return table.concat(lines(view), "\n")
+end
+
+local function key(keys)
+  api.nvim_feedkeys(vim.keycode(keys), "xt", false)
+end
+
+local function focus(view, name)
+  for i, control in ipairs(view.controls) do
+    if control.key:match("/" .. name .. "#%d+$") then
+      assert(view:focus_control(i))
+      return
+    end
+  end
+  error("No rendered control " .. name)
+end
+
+local function marks(view)
+  return api.nvim_buf_get_extmarks(view.buf, buffer.ns, 0, -1, { details = true })
+end
+
+local function snapshot(root)
+  local rt = lang.Runtime.new()
+  rt:load(assert(json.read(root .. "/../render.openui")))
+  local view = View.new(rt, { window = false })
+  equal(lines(view), {
+    "╭──────────────────╮",
+    "│ Status           │",
+    "│ Example          │",
+    "│ Ready and stable │",
+    "│ [ Continue ]     │",
+    "╰──────────────────╯",
+  })
+  local positions = {}
+  for _, mark in ipairs(marks(view)) do
+    if mark[4].hl_group ~= "OpenUIBorder" then
+      positions[#positions + 1] = { mark[2], mark[3], mark[4].end_col, mark[4].hl_group }
+    end
+  end
+  equal(positions, {
+    { 1, 4, 10, "OpenUIHeading" },
+    { 2, 4, 11, "OpenUIMuted" },
+    { 3, 4, 9, "OpenUIBold" },
+    { 3, 14, 20, "OpenUICode" },
+    { 4, 4, 16, "OpenUIButton" },
+  })
+  for name in pairs(rt.library.components) do
+    assert(require("openui.render.components").handlers[name], "Missing renderer for " .. name)
+  end
+  view:close()
+end
+
+local function interaction(root, path)
+  local directory = root .. "/" .. path
+  local fixture = json.load(directory .. "/interactions.json")
+  local events = {}
+  local runtime = lang.Runtime.new(lang.LibrarySpec.load(root .. "/library.json"), {
+    on_event = function(event) events[#events + 1] = event end,
+  })
+  runtime:load(assert(json.read(directory .. "/input.oui")))
+  local view = View.new(runtime)
+  for _, step in ipairs(fixture.interactions) do
+    if step.type then
+      local name, value = unpack(step.type)
+      focus(view, name)
+      local input = vim.ui.input
+      vim.ui.input = function(_, callback) callback(value) end
+      local ok, err = pcall(key, "<CR>")
+      vim.ui.input = input
+      assert(ok, err)
+    else
+      focus(view, step.click)
+      key("<CR>")
+    end
+    view:refresh()
+  end
+  equal(#events, #fixture.expected.events)
+  for i, expected in ipairs(fixture.expected.events) do
+    for name, value in pairs(expected) do equal(events[i][name], value) end
+  end
+  for name, value in pairs(fixture.expected.state or {}) do equal(runtime.state[name], value) end
+  if path:match("binding") then assert(content(view):find("You typed: late", 1, true)) end
+  key("q")
+  assert(view.closed)
+end
+
+local function validation()
+  local events = {}
+  local rt = lang.Runtime.new(nil, { on_event = function(event) events[#events + 1] = event end })
+  rt:load([[
+root = Form("contact", Buttons([send]), [FormControl("Email", email)])
+email = Input("email", "Email", "email", {required: true, email: true})
+send = Button("Send", @ToAssistant("Send"))
+]])
+  local view = View.new(rt)
+  key("<CR>")
+  equal(view.focus, 1)
+  key("<Tab>")
+  equal(view.focus, 2)
+  key("<CR>")
+  view:refresh()
+  assert(content(view):find("This field is required", 1, true))
+  equal(#events, 0)
+  key("<S-Tab>")
+  equal(view.focus, 1)
+  local previous = vim.ui.input
+  vim.ui.input = function(_, callback) callback("a@b.co") end
+  local ok, err = pcall(key, "<CR>")
+  vim.ui.input = previous
+  assert(ok, err)
+  assert(not content(view):find("This field is required", 1, true))
+  key("<Tab><CR>")
+  equal(events[1].formState.contact.email.value, "a@b.co")
+  key("<Esc>")
+  assert(view.closed)
+end
+
+local function streaming()
+  local runtime, parser = lang.Runtime.new(), lang.StreamingParser.new()
+  runtime:load(parser:push([[
+root = Stack([headline, missing, tail])
+headline = TextContent("Headline", "large-heavy")
+tail = TextContent("Tail", "small")
+]]))
+  local view = View.new(runtime, { max_height = 3 })
+  local function mark_id(highlight)
+    for _, mark in ipairs(marks(view)) do
+      if mark[4].hl_group == highlight then return mark[1], mark[2] end
+    end
+  end
+  local before, row = mark_id("OpenUIMuted")
+  assert(before and mark_id("OpenUIPending"))
+  api.nvim_win_set_cursor(view.win, { row + 1, 4 })
+  local cursor_line = api.nvim_win_get_cursor(view.win)[1]
+  local old_tick = api.nvim_buf_get_changedtick(view.buf)
+  view.pulse = true
+  view:refresh()
+  assert(mark_id("OpenUIPendingPulse"))
+  equal(api.nvim_buf_get_changedtick(view.buf), old_tick)
+  runtime:load(parser:push('missing = TextContent("New\\nLine")\n'))
+  assert(not content(view):find("New", 1, true), "painted before throttle")
+  assert(vim.wait(400, function() return content(view):find("New", 1, true) ~= nil end, 10))
+  local after, moved = mark_id("OpenUIMuted")
+  equal(after, before)
+  equal(moved, row + 1)
+  equal(api.nvim_win_get_cursor(view.win), { cursor_line + 1, 4 })
+  assert(not mark_id("OpenUIPending") and not mark_id("OpenUIPendingPulse"))
+  runtime:load(parser:finish())
+  view:refresh()
+  assert(runtime.program.final)
+  view:close()
+end
+
+local function panels_and_unknown()
+  local runtime = lang.Runtime.new()
+  runtime:load([[
+root = Stack([Tabs([TabItem("a", "A", [TextContent("First page")]), TabItem("b", "B", [TextContent("Second page")])]), Accordion([AccordionItem("notes", "Notes", [TextContent("Folded content")])]), UnknownWidget("ignored")])
+]])
+  local view = View.new(runtime)
+  assert(content(view):find("[UnknownWidget]", 1, true))
+  assert(not content(view):find("Second page", 1, true))
+  key("<Tab><Tab><CR>")
+  assert(content(view):find("Second page", 1, true))
+  key("<Tab><CR>")
+  assert(content(view):find("Folded content", 1, true))
+  view:close()
+end
+
+local function file_and_replay(root)
+  local origin = api.nvim_create_buf(false, true)
+  api.nvim_set_current_buf(origin)
+  api.nvim_buf_set_lines(origin, 0, -1, false, { 'root = TextContent("Before")' })
+  local preview = chat.file()
+  assert(content(preview.view):find("Before", 1, true))
+  api.nvim_buf_set_lines(origin, 0, -1, false, { 'root = TextContent("After")' })
+  api.nvim_exec_autocmds("TextChanged", { buffer = origin })
+  assert(vim.wait(350, function() return content(preview.view):find("After", 1, true) ~= nil end, 10))
+  preview:close()
+  local replay = chat.replay(root .. "/../../../examples/observatory.stream.json", 0)
+  assert(replay.view.title:find("Replay", 1, true))
+  assert(vim.wait(500, function() return replay.runtime.program.final end, 10))
+  assert(content(replay.view):find("Observatory Status", 1, true))
+  assert(replay.view.title:find("Replay complete", 1, true))
+  replay:close()
+  api.nvim_buf_delete(origin, { force = true })
+end
+
+local function conversation()
+  local before, open = llm.stream, vim.ui.open
+  local messages, cancelled, url, session = {}, false, nil, nil
+  llm.stream = function(_, input, chunk, done)
+    messages[#messages + 1] = input
+    vim.schedule(function()
+      if #messages == 1 then
+        chunk('root = Stack([more, docs])\nmore = Button("More", @ToAssistant("Details", {"page": 2}))\n')
+        chunk('docs = Button("Docs", @OpenUrl("https://openui.com"))')
+      else
+        chunk('root = TextContent("Follow-up")')
+      end
+      done()
+    end)
+    return function() cancelled = true end
+  end
+  vim.ui.open = function(target) url = target end
+  local ok, err = xpcall(function()
+    session = chat.open("Show UI")
+    local window = session.view.win
+    assert(vim.wait(250, function() return #session.messages == 2 end, 10))
+    focus(session.view, "docs")
+    key("<CR>")
+    equal(url, "https://openui.com")
+    focus(session.view, "more")
+    key("<CR>")
+    assert(vim.wait(250, function() return #session.messages == 4 end, 10))
+    equal(session.view.win, window)
+    assert(content(session.view):find("Follow-up", 1, true))
+    equal(messages[2][2].content, "Show UI")
+    equal(messages[2][4].content, 'Details\ncontext and form values = ["User clicked: Details",{},{"page":2}]')
+    session:ask("Cancel this")
+    session:close()
+    assert(cancelled)
+  end, debug.traceback)
+  if session then session:close() end
+  llm.stream, vim.ui.open = before, open
+  assert(ok, err)
+end
+
+local function sse()
+  local output = {}
+  local feed = llm.decoder(function(event) output[#output + 1] = event end)
+  local source = ": comment\r\ndata: first\r\ndata: second\r\n\r\ndata: [DONE]\n\n"
+  for i = 1, #source do feed(source:sub(i, i)) end
+  feed(nil)
+  equal(output, { "first\nsecond", "[DONE]" })
+end
+
+function M.run(root)
+  local cases = {
+    { "snapshot and mapping", function() snapshot(root) end },
+    { "button actions", function() interaction(root, "actions/002-one-action") end },
+    { "form event", function() interaction(root, "state/003-form-scope") end },
+    { "two-way binding", function() interaction(root, "state/002-binding-two-way") end },
+    { "validation and keyboard focus", validation },
+    { "streaming diff and cursor", streaming },
+    { "panels and unknown components", panels_and_unknown },
+    { "file updates and replay", function() file_and_replay(root) end },
+    { "follow-up and URLs", conversation },
+    { "SSE decoding", sse },
+  }
+  local result = { name = "Neovim renderer and streaming", passed = 0, total = #cases }
+  for _, case in ipairs(cases) do
+    local ok, err = xpcall(case[2], debug.traceback)
+    if ok then
+      result.passed = result.passed + 1
+    else
+      io.stderr:write(case[1], "\n", err, "\n")
+    end
+  end
+  return result
+end
+
+return M

@@ -1,0 +1,4 @@
+root = Card([title, copy, action])
+title = CardHeader("Status", "Example")
+copy = MarkDownRenderer("**Ready** and `stable`")
+action = Buttons([Button("Continue", @ToAssistant("Continue"))])

@@ -1,4 +1,4 @@
-# OpenUI Neovim Phase 1
+# OpenUI Neovim
 
 ## Architecture
 
@@ -40,6 +40,7 @@ response in chunks, writes an input, and dispatches its button action.
 | OpenUI Lang 1.0 level 2 headless interactions | 12 / 12 |
 | Streaming fixtures | 4 / 4 |
 | Language regressions | 9 / 9 |
+| Neovim renderer and streaming | 10 / 10 |
 
 The streaming suite checked 410 chunkings, covering every byte split and
 one-byte-at-a-time input. The test runner also launches `luajit tests/standalone.lua`
@@ -47,14 +48,32 @@ when `luajit` is on `PATH`. That check skipped in this sandbox. The smoke check
 and all four suites also passed in Neovim's LuaJIT with the `vim` global and
 Neovim's module loader removed before loading the core.
 
-## Phase 2
+## Neovim renderer
 
-- Implement the native renderer with buffers, floating windows, extmarks,
-  highlights, and incremental updates from runtime frames.
-- Wire keyboard controls, buttons, and form inputs through `lang.interactions`
-  and surface validation and runtime diagnostics in the view.
-- Implement OpenAI-compatible SSE streaming with `vim.system` and `curl`.
-  Feed deltas to `StreamingParser:push()` and finalize each response at stream end.
-- Connect the chat interface to the renderer and action events. Wire the
-  `:OpenUI` and `:OpenUIChat` command stubs and provide an interactive example
-  with installation instructions for lazy.nvim, packer, and vim-plug.
+`openui.render` subscribes to runtime frames and composes terminal rows from
+styled spans. Layout, controls, tables, charts, and Markdown rendering live in
+separate modules. All 84 bundled components have terminal renderers. Extmarks
+style cell text and mark the keyboard focus range. Native form controls write
+through the shared runtime and native buttons use the same dispatch path as
+the headless interaction fixtures.
+
+The presentation evaluator keeps unresolved references in their positions as
+dim, pulsing ellipses, including when a referenced definition is still
+streaming. The canonical runtime retains its original values and diagnostics.
+A 40 ms libuv timer coalesces frame paints. The view updates the changed line
+range, retains extmarks on unchanged rows, and restores cursor and scroll
+position when the content changes.
+
+`openui.llm` streams OpenAI-compatible Server-Sent Events through curl and
+`vim.system`. The generated prompt uses the bundled LibrarySpec's signatures,
+component groups, built-ins, and examples. Chat sends complete programs on
+each turn and keeps previous messages and runtime state in one float. A host
+can override the ToAssistant callback. File previews watch their source
+buffers. Replays read each recorded delta from JSON and label the float Replay.
+
+`examples/dashboard.openui`, `examples/contact.openui`, and
+`examples/streaming.openui` demonstrate the native renderer. The replay in
+`examples/observatory.stream.json` contains the 83 text deltas and relative
+arrival times from a live Qwen/Qwen3-30B-A3B-Instruct-2507 completion through
+Nebius Token Factory. Its concatenated program parsed without diagnostics.
+Use `:help openui.txt` for setup and command details.
