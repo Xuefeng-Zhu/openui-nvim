@@ -92,6 +92,18 @@ function Tools:status(name)
   }
 end
 
+---Status of a tool declaration for host UI. Queries may have retained data while loading.
+function Tools:lifecycle(name)
+  local work = self.queries[name]
+  if work then
+    if work.request then return "loading" end
+    if work.error then return "error" end
+    return work.result ~= nil and "success" or "idle"
+  end
+  work = self.mutations[name]
+  return work and work.status
+end
+
 local function invocation(expr, name, evaluator)
   local ctx = Evaluator.context(name)
   local tool = values.string(evaluator:value(expr.args[1], ctx))

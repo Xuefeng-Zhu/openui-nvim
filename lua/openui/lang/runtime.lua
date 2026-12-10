@@ -185,6 +185,19 @@ function Runtime:query_status(name)
   return self.tools:status(name)
 end
 
+function Runtime:tool_status(name)
+  return self.tools:lifecycle(name)
+end
+
+---Retry a failed tool once, using its current arguments.
+function Runtime:retry_tool(name)
+  if self:tool_status(name) ~= "error" or not self.tools.enabled or not self.program.final then
+    return false
+  end
+  self.tools:run(name, function() end)
+  return true
+end
+
 function Runtime:update()
   self.tools:refresh()
   return self:render()

@@ -204,6 +204,55 @@ tail = TextContent("After")
   view:close()
 end
 
+local function tools_in_float()
+  local requests = {}
+  local provider = {
+    names = function() return { "read", "save" } end,
+    call = function(_, name, _, done) requests[name] = done end,
+  }
+  local runtime = lang.Runtime.new(nil, { tools = provider })
+  runtime:load([[
+root = Stack([result, button])
+result = TextContent(data.text)
+button = Button("Save", @Run(save))
+data = Query("read", {}, {text: "Default data"})
+save = Mutation("save", {})
+]])
+  local view = View.new(runtime)
+  local function expect(fragment)
+    view:refresh()
+    assert(content(view):find(fragment, 1, true), content(view))
+  end
+  runtime:start()
+  expect("Query data: Loading")
+  expect("Default data")
+  requests.read(nil, "Read unavailable")
+  expect("Query data: Failed")
+  expect("Read unavailable")
+  focus(view, "retry/data")
+  key("<CR>")
+  expect("Query data: Loading")
+  assert(not content(view):find("Retry data", 1, true))
+  requests.read({ text = "Live data" })
+  expect("Query data: Succeeded")
+  expect("Live data")
+
+  focus(view, "button")
+  key("<CR>")
+  expect("Mutation save: Loading")
+  requests.save(nil, "Write unavailable")
+  expect("Mutation save: Failed")
+  expect("Write unavailable")
+  focus(view, "retry/save")
+  key("<CR>")
+  expect("Mutation save: Loading")
+  requests.save({ saved = true })
+  expect("Mutation save: Succeeded")
+  assert(not content(view):find("Write unavailable", 1, true))
+  view:close()
+  runtime:close()
+end
+
 local function panels_and_unknown()
   local runtime = lang.Runtime.new()
   runtime:load([[
@@ -335,6 +384,7 @@ function M.run(root)
     { "validation and keyboard focus", validation },
     { "streaming diff and cursor", streaming },
     { "stable regions across streaming and edits", stable_regions },
+    { "query and mutation lifecycle with keyboard retry", tools_in_float },
     { "panels and unknown components", panels_and_unknown },
     { "choices, switches, slider and table edits", choices_and_table },
     { "file updates and replay", function() file_and_replay(root) end },

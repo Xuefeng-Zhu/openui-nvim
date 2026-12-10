@@ -368,6 +368,31 @@ paint = function(ctx, value)
   return text(ctx, value)
 end
 
+local tool_indicators = {
+  loading = { "Loading…", "OpenUIInfo" },
+  success = { "Succeeded", "OpenUISuccess" },
+  error = { "Failed", "OpenUIError" },
+}
+
+local function tool_status(ctx, program)
+  local reports = {}
+  for _, name in ipairs(program.order) do
+    local status = ctx.runtime:tool_status(name)
+    local indicator = tool_indicators[status]
+    if indicator then
+      local kind = program.statements[name].kind == "query" and "Query " or "Mutation "
+      reports[#reports + 1] = text(ctx, kind .. name .. ": " .. indicator[1], indicator[2])
+      if status == "error" then
+        local region = controls.region(ctx, "retry/" .. name, function()
+          ctx.runtime:retry_tool(name)
+        end)
+        reports[#reports + 1] = L.text("[ Retry " .. name .. " ]", "OpenUIButton", ctx.width, region)
+      end
+    end
+  end
+  return L.vertical(reports)
+end
+
 function M.draw(view, frame, width)
   local ctx = { view = view, runtime = view.runtime, width = width, scope = "", occurrences = {} }
   local root = frame.root
@@ -391,7 +416,7 @@ function M.draw(view, frame, width)
       reports[#reports + 1] = text(ctx, "Unresolved: " .. table.concat(frame.program.unresolved, ", "), "OpenUIMuted")
     end
   end
-  return L.vertical({ body, L.vertical(reports) }, 1)
+  return L.vertical({ body, L.vertical(reports), frame.program.final and tool_status(ctx, frame.program) or {} }, 1)
 end
 
 M.handlers = draw
