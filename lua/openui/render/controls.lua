@@ -5,16 +5,18 @@ local model = require("openui.lang.model")
 local values = require("openui.lang.values")
 local M = {}
 
-function M.region(ctx, key, activate, during_stream)
+function M.region(ctx, key, label, activate, during_stream)
   return {
     key = ctx.scope .. "/" .. (ctx.form or "") .. "/" .. key,
+    label = vim.trim(label) ~= "" and label or key,
     activate = activate,
     disabled = not during_stream and not ctx.runtime.program.final,
   }
 end
 
 function M.button(ctx, node, label, hl)
-  local control = M.region(ctx, node.id, function()
+  label = vim.trim(label) ~= "" and label or "Button"
+  local control = M.region(ctx, node.id, label, function()
     interactions.activate(ctx.runtime, node, ctx.form)
   end)
   return L.text("[ " .. label .. " ]", control.disabled and "OpenUIMuted" or (hl or "OpenUIButton"),
@@ -35,6 +37,10 @@ local function label_or(value, fallback)
   if model.is(value, "placeholder") then return "…" end
   local text = values.string(value)
   return text ~= "" and text or fallback
+end
+
+local function field_label(ctx, props)
+  return label_or(ctx.field_label, label_or(props.label, props.name))
 end
 
 local function option_picker(items, prompt, update)
@@ -73,7 +79,9 @@ local function selections(ctx, node, value, write, paint)
         else
           marker = options[key] and "[×] " or "[ ] "
         end
-        local region = M.region(ctx, node.id .. "/" .. key, function()
+        local state = options[key] and "on" or "off"
+        local label_text = field_label(ctx, p) .. ", " .. label .. ", " .. state
+        local region = M.region(ctx, node.id .. "/" .. key, label_text, function()
           options[key] = not options[key]
           write(options)
         end)
@@ -96,8 +104,9 @@ local function selections(ctx, node, value, write, paint)
     end
   end
   if not toggles then
-    local region = M.region(ctx, node.id, function()
-      option_picker(items, p.name, function(chosen)
+    local title = field_label(ctx, p)
+    local region = M.region(ctx, node.id, title .. ", " .. (selected or "no selection"), function()
+      option_picker(items, title, function(chosen)
         if not multiple then return write(chosen) end
         local updated, existing = json.array(), false
         for _, key in ipairs(options) do
@@ -132,8 +141,8 @@ local function slider(ctx, node, value, write)
     local current = i == 1 and first or second
     local min = i == 2 and first or low
     local max = i == 1 and (second or high) or high
-    local label = label_or(p.label, p.name) .. (second and (i == 1 and " (from)" or " (to)") or "")
-    local region = M.region(ctx, node.id .. "/" .. i, function()
+    local label = field_label(ctx, p) .. (second and (i == 1 and " (from)" or " (to)") or "")
+    local region = M.region(ctx, node.id .. "/" .. i, label .. ", " .. values.string(current), function()
       local items = {}
       local function add(n)
         items[#items + 1] = { value = n, label = values.string(n) }
@@ -175,8 +184,9 @@ local function date_range(ctx, node, value, write)
   local blocks = {}
   for _, part in ipairs({ "from", "to" }) do
     local date = label_or(dates[part], "")
-    local region = M.region(ctx, node.id .. "/" .. part, function()
-      vim.ui.input({ prompt = part .. " (YYYY-MM-DD) ", default = date }, function(text)
+    local label = field_label(ctx, node.props) .. " " .. part
+    local region = M.region(ctx, node.id .. "/" .. part, label .. ", " .. label_or(date, "empty"), function()
+      vim.ui.input({ prompt = label .. " (YYYY-MM-DD) ", default = date }, function(text)
         if text ~= nil then
           local updated = json.copy(dates)
           updated[part] = text ~= "" and text or nil
@@ -197,14 +207,16 @@ local function text_input(ctx, node, value, write)
   local fallback = kind == "DatePicker" and "YYYY-MM-DD" or p.name
   local caption = label_or(value, label_or(p.placeholder, fallback))
   if password and raw ~= "" then caption = ("•"):rep(math.min(vim.fn.strchars(raw), 12)) end
-  local region = M.region(ctx, node.id, function()
+  local title = field_label(ctx, p)
+  local summary = password and (raw ~= "" and "password set" or "empty") or label_or(value, "empty")
+  local region = M.region(ctx, node.id, title .. ", " .. summary, function()
     if password then
-      local ok, text = pcall(vim.fn.inputsecret, p.name .. " (Enter to replace) ")
+      local ok, text = pcall(vim.fn.inputsecret, title .. " (Enter to replace) ")
       if ok and text ~= "" then write(text) end
       return
     end
     local initial = multiline and raw:gsub("\\", "\\\\"):gsub("\n", "\\n") or raw
-    local prompt = p.name .. (multiline and " (use \\n for a line break)" or "")
+    local prompt = title .. (multiline and " (use \\n for a line break)" or "")
     vim.ui.input({ prompt = prompt .. " ", default = initial }, function(text)
       if multiline and text then
         text = text:gsub("\\(.)", function(char)
@@ -237,7 +249,7 @@ function M.input(ctx, node, field, paint)
   end
   local errors = runtime.field_errors[ctx.form or json.null]
   local message = errors and errors[field.name]
-  if message then vim.list_extend(block, L.text(message, "OpenUIError", ctx.width)) end
+  if message then vim.list_extend(block, L.text("Error: " .. message, "OpenUIError", ctx.width)) end
   return block
 end
 

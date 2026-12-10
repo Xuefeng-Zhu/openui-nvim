@@ -136,6 +136,84 @@ send = Button("Send", @ToAssistant("Send"))
   assert(view.closed)
 end
 
+local function all_validation_rules()
+  local events = {}
+  local runtime = lang.Runtime.new(nil, { on_event = function(event) events[#events + 1] = event end })
+  local cases = {
+    { "required", true, "", "ok" },
+    { "email", true, "invalid", "a@b.co" },
+    { "url", true, "openui.com", "https://openui.com" },
+    { "numeric", true, "not a number", "1" },
+    { "min", 5, "4", "5" },
+    { "max", 5, "6", "5" },
+    { "minLength", 3, "ab", "abc" },
+    { "maxLength", 3, "abcd", "abc" },
+    { "pattern", "^AB$", "ab", "AB" },
+  }
+  local declarations, fields = {}, {}
+  for i, case in ipairs(cases) do
+    local rule, argument, invalid = unpack(case)
+    local id = "field" .. i
+    fields[i] = ('FormControl("%s", %s)'):format(rule, id)
+    declarations[i] = ('%s = Input("%s", "", "text", {%s: %s}, %s)'):format(
+      id, rule, rule, json.encode(argument), json.encode(invalid))
+  end
+  local source = ('root = Form("fields", Buttons([send]), [%s])\n'):format(table.concat(fields, ", "))
+    .. 'send = Button("Send", @ToAssistant("Submit"))\n' .. table.concat(declarations, "\n")
+  runtime:load(source)
+  local view = View.new(runtime)
+  focus(view, "send")
+  key("<CR>")
+  equal(#events, 0)
+  local _, errors = content(view):gsub("Error: ", "")
+  equal(errors, #cases)
+  local input = vim.ui.input
+  local ok, err = xpcall(function()
+    for i, case in ipairs(cases) do
+      vim.ui.input = function(_, callback) callback(case[4]) end
+      focus(view, "field" .. i)
+      key("<CR>")
+    end
+  end, debug.traceback)
+  vim.ui.input = input
+  assert(ok, err)
+  assert(not content(view):find("Error: ", 1, true))
+  focus(view, "send")
+  key("<CR>")
+  equal(#events, 1)
+  view:close()
+end
+
+local function accessibility()
+  local truecolor = vim.o.termguicolors
+  vim.o.termguicolors = false
+  local runtime = lang.Runtime.new()
+  runtime:load([[
+root = Card([warning, photo, field, button])
+warning = Callout("warning", "Review", "Confirm the values")
+photo = ImageBlock("https://example.com/station.png", "Weather station")
+field = FormControl("Contact address", Input("email", "Enter address"))
+button = Button("Save")
+]])
+  local view = View.new(runtime)
+  key("<Tab>")
+  equal(view.controls[view.focus].label, "Contact address, empty")
+  local focused = api.nvim_buf_get_extmarks(view.buf, buffer.focus_ns, 0, -1, { details = true })
+  equal(focused[1][4].virt_text[1][1], "> ")
+  key("<S-Tab>")
+  equal(view.controls[view.focus].label, "Save")
+  vim.cmd.OpenUIDescribe()
+  local description = table.concat(api.nvim_buf_get_lines(0, 0, -1, false), "\n")
+  for _, label in ipairs({ "Focused: Save", "Contact address, empty", "Warning: Review", "Weather station" }) do
+    assert(description:find(label, 1, true), description)
+  end
+  assert(not description:find("╭", 1, true))
+  assert(not vim.o.termguicolors)
+  key("q")
+  view:close()
+  vim.o.termguicolors = truecolor
+end
+
 local function streaming()
   local runtime, parser = lang.Runtime.new(), lang.StreamingParser.new()
   runtime:load(parser:push([[
@@ -576,6 +654,8 @@ function M.run(root)
     { "validation and keyboard focus", validation },
     { "streaming diff and cursor", streaming },
     { "stable regions across streaming and edits", stable_regions },
+    { "all nine validation rules block native submission", all_validation_rules },
+    { "keyboard focus and plain-text description without true color", accessibility },
     { "theme in light and dark with terminal colors", themed_float },
     { "query and mutation lifecycle with keyboard retry", tools_in_float },
     { "panels and unknown components", panels_and_unknown },

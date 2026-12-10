@@ -6,6 +6,7 @@ local floats = require("openui.render.floats")
 local highlights = require("openui.render.highlights")
 local lang = require("openui.lang")
 local layout = require("openui.render.layout")
+local inspect = require("openui.render.inspect")
 
 ---@class OpenUIViewOptions
 ---@field title? string Float title.
@@ -69,6 +70,9 @@ function View.new(runtime, opts)
   map("<Tab>", function() self:move(1) end, "Next OpenUI control")
   map("<S-Tab>", function() self:move(-1) end, "Previous OpenUI control")
   map("<CR>", function() self:activate() end, "Activate OpenUI control")
+  api.nvim_buf_create_user_command(buf, "OpenUIDescribe", function()
+    inspect.open("OpenUI description", self:describe())
+  end, { desc = "Read the OpenUI controls and content as plain text" })
   self:refresh()
   return self
 end
@@ -123,10 +127,13 @@ function View:_focus(index, force)
   api.nvim_buf_clear_namespace(self.buf, buffer.focus_ns, 0, -1)
   local control = self.controls[index]
   if not control then return end
-  for _, span in ipairs(control.spans) do
-    api.nvim_buf_set_extmark(self.buf, buffer.focus_ns, span.row, span.first, {
-      end_col = span.last, hl_group = "OpenUIFocus", priority = 200,
-    })
+  for i, span in ipairs(control.spans) do
+    local opts = { end_col = span.last, hl_group = "OpenUIFocus", priority = 200 }
+    if i == 1 then
+      opts.virt_text = { { "> ", "OpenUIFocus" } }
+      opts.virt_text_pos = "inline"
+    end
+    api.nvim_buf_set_extmark(self.buf, buffer.focus_ns, span.row, span.first, opts)
   end
 end
 
@@ -183,21 +190,43 @@ local function save_view(win)
   if win and api.nvim_win_is_valid(win) then return api.nvim_win_call(win, vim.fn.winsaveview) end
 end
 
+---Read control labels and the rendered text in keyboard order.
+function View:describe()
+  if self.queued then self:refresh() end
+  local lines = { self.title, "", "Controls" }
+  for i, control in ipairs(self.controls) do
+    local label = vim.trim(layout.clean(control.label):gsub("%s+", " "))
+    lines[#lines + 1] = (i == self.focus and "Focused: " or "- ") .. label
+  end
+  if #self.controls == 0 then lines[#lines + 1] = "No controls" end
+  vim.list_extend(lines, { "", "Content" })
+  for _, row in ipairs(self.block) do
+    local pieces = {}
+    for _, piece in ipairs(row) do
+      if not piece.decorative then pieces[#pieces + 1] = piece.text end
+    end
+    local line = vim.trim(table.concat(pieces))
+    if line ~= "" then lines[#lines + 1] = line end
+  end
+  return lines
+end
+
 function View:refresh()
   if self.closed then return end
   self.timer:stop()
   self.queued = false
   local width, height = floats.bounds(self.opts)
-  local block = self.runtime:render_view(function(current) return components.draw(self, current, width) end)
+  local content_width = math.max(1, width - 2)
+  local block = self.runtime:render_view(function(current) return components.draw(self, current, content_width) end)
   if self.runtime.render_error then
     local message = self.runtime.render_error.message
-    block = layout.vertical({ block or {}, layout.text(message, "OpenUIError", width) }, 1)
+    block = layout.vertical({ block or {}, layout.text(message, "OpenUIError", content_width) }, 1)
   end
   local frame = self.runtime.frame
   if frame.program.final then
     local count = #frame.errors
     local footer = ("%d diagnostic%s"):format(count, count == 1 and "" or "s")
-    block = layout.vertical({ block or {}, layout.text(footer, "OpenUIMuted", width) }, 1)
+    block = layout.vertical({ block or {}, layout.text(footer, "OpenUIMuted", content_width) }, 1)
   end
   self.block = block or {}
   local rows, targets = buffer.flatten(self.block)

@@ -17,7 +17,7 @@ function M.flatten(block)
         if not control then
           local base = piece.control.key
           occurrences[base] = (occurrences[base] or 0) + 1
-          control = { key = base .. "#" .. occurrences[base], activate = piece.control.activate, spans = {} }
+          control = { key = base .. "#" .. occurrences[base], activate = piece.control.activate, label = piece.control.label, spans = {} }
           seen[piece.control] = control
           controls[#controls + 1] = control
         end

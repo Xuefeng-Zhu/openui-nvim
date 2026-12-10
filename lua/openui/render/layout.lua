@@ -3,11 +3,15 @@ local M = {}
 
 ---@class OpenUIRegion
 ---@field key string
+---@field label string
 ---@field activate fun()
+---@field disabled boolean
 ---@class OpenUISpan
 ---@field text string
 ---@field hl? string
 ---@field control? OpenUIRegion
+---@field key? string
+---@field decorative? boolean
 ---@alias OpenUIRow OpenUISpan[]
 ---@alias OpenUIBlock OpenUIRow[]
 
@@ -146,14 +150,19 @@ function M.box(block, width, highlight)
   if #block == 0 or width < 5 then return block end
   local inner = math.max(1, M.block_width(block))
   local hl = highlight or "OpenUIBorder"
-  local out = { { M.span("╭" .. ("─"):rep(inner + 2) .. "╮", hl) } }
+  local function border(text)
+    local span = M.span(text, hl)
+    span.decorative = true
+    return span
+  end
+  local out = { { border("╭" .. ("─"):rep(inner + 2) .. "╮") } }
   for _, row in ipairs(block) do
-    local line = { M.span("│ ", hl) }
+    local line = { border("│ ") }
     vim.list_extend(line, M.pad(row, inner))
-    line[#line + 1] = M.span(" │", hl)
+    line[#line + 1] = border(" │")
     out[#out + 1] = line
   end
-  out[#out + 1] = { M.span("╰" .. ("─"):rep(inner + 2) .. "╯", hl) }
+  out[#out + 1] = { border("╰" .. ("─"):rep(inner + 2) .. "╯") }
   return out
 end
 

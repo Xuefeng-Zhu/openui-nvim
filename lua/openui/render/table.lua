@@ -57,7 +57,7 @@ local function grid(ctx, headers, count, cell, numbers)
     for col = first, last do
       local hl = "OpenUIHeading"
       if model.is(headers[col], "placeholder") then
-        hl = ctx.view.pulse and not ctx.runtime.program.final and "OpenUIPendingPulse" or "OpenUIPending"
+        hl = "OpenUIMuted"
       end
       heading[col] = L.text(caption(headers[col]), hl, widths[col])
       rule[#rule + 1] = ("─"):rep(widths[col])
@@ -133,7 +133,9 @@ function M.editable(ctx, node)
     for _, option in ipairs(column.options or {}) do
       if option.value == value then label = option.label end
     end
-    local control = write and controls.region(ctx, ("%s/%s/%d"):format(node.id, item.id, col), function()
+    local field_label = ("%s, row %d, %s, %s"):format(
+      ctx.field_label or field and field.name or "Table", row, headers[col], label ~= "" and label or "empty")
+    local control = write and controls.region(ctx, ("%s/%s/%d"):format(node.id, item.id, col), field_label, function()
       local function update(edited)
         if edited == nil then return end
         if column.type == "number" then

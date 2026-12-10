@@ -11,7 +11,8 @@ end
 
 function M.resize(view, max_width, max_height)
   if view.opts.window == false then return end
-  local width = math.min(max_width, math.max(12, layout.block_width(view.block)))
+  local marker = #view.controls > 0 and 2 or 0
+  local width = math.min(max_width, math.max(12, layout.block_width(view.block) + marker))
   local height = math.min(max_height, #view.rows)
   local border = view.opts.border or "rounded"
   local config = {

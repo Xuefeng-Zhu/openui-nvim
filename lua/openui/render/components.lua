@@ -17,6 +17,8 @@ local tones = {
   error = "OpenUIError", danger = "OpenUIError",
 }
 
+local tone_labels = { info = "Info", success = "Success", warning = "Warning", error = "Error", danger = "Danger" }
+
 local function narrow(ctx, width)
   return vim.tbl_extend("force", ctx, { width = width })
 end
@@ -125,7 +127,10 @@ function draw.Callout(ctx, _, p)
   local tone = tones[p.variant] or "OpenUIInfo"
   local description = type(p.description) == "string" and prose.markdown(p.description, inside.width)
     or text(inside, p.description)
-  local block = L.vertical({ text(inside, p.title, tone), description })
+  local label = tone_labels[p.variant]
+  local title = type(p.title) == "string" and p.title or ""
+  if label then title = title ~= "" and (label .. ": " .. title) or label end
+  local block = L.vertical({ text(inside, title, tone), description })
   return L.box(block, ctx.width, tone)
 end
 draw.TextCallout = draw.Callout
@@ -142,7 +147,8 @@ end
 
 function draw.Tag(ctx, _, p)
   if type(p.text) ~= "string" then return pending(ctx, p.text) end
-  return text(ctx, "‹" .. p.text .. "›", tones[p.variant] or "OpenUITag")
+  local label = tone_labels[p.variant]
+  return text(ctx, "‹" .. (label and (label .. ": ") or "") .. p.text .. "›", tones[p.variant] or "OpenUITag")
 end
 
 function draw.TagBlock(ctx, _, p)
@@ -159,7 +165,8 @@ end
 
 function draw.Button(ctx, node, p)
   if type(p.label) ~= "string" then return pending(ctx, p.label) end
-  return controls.button(ctx, node, p.label, p.type == "destructive" and "OpenUIError" or nil)
+  if p.type == "destructive" then return controls.button(ctx, node, "Destructive: " .. p.label, "OpenUIError") end
+  return controls.button(ctx, node, p.label)
 end
 
 function draw.IconButton(ctx, node, p)
@@ -188,9 +195,10 @@ function draw.Form(ctx, _, p)
 end
 
 function draw.FormControl(ctx, _, p)
+  local input_ctx = vim.tbl_extend("force", ctx, { field_label = p.label })
   return L.vertical({
     text(ctx, p.label, "OpenUISubheading"),
-    p.input and paint(ctx, p.input) or pending(ctx),
+    p.input and paint(input_ctx, p.input) or pending(ctx),
     text(ctx, p.hint, "OpenUIMuted"),
   })
 end
@@ -221,7 +229,10 @@ function draw.Modal(ctx, node, p)
   local inside = narrow(ctx, L.inset(ctx.width))
   local close = {}
   if model.is(p.open, "binding") then
-    local region = controls.region(ctx, node.id .. "/close", function() ctx.runtime:set_state(p.open.name, false) end)
+    local label = type(p.title) == "string" and p.title or "dialog"
+    local region = controls.region(ctx, node.id .. "/close", "Close " .. label, function()
+      ctx.runtime:set_state(p.open.name, false)
+    end)
     close = L.text("[ Close ]", "OpenUIButton", inside.width, region)
   end
   return L.box(L.vertical({ heading(inside, p.title), paint(inside, p.children), close }, 1), ctx.width)
@@ -331,7 +342,7 @@ local function card_block(ctx, node, p)
   return row(ctx, p.items, function(inside, item)
     local block = paint(inside, item)
     if not p.action or not model.is(item, "element") then return block end
-    local region = controls.region(inside, node.id .. "/details/" .. item.id, function()
+    local region = controls.region(inside, node.id .. "/details/" .. item.id, "View details", function()
       interactions.activate(ctx.runtime, node, ctx.form)
     end)
     return L.vertical({ block, L.text("[ View details ]", "OpenUIButton", inside.width, region) })
@@ -350,7 +361,8 @@ local function custom_block(renderer, ctx, node)
     stack = L.vertical,
     read = function(value) return ctx.runtime:read(value) end,
     button = function(label, action, key)
-      local region = controls.region(ctx, key or label, function()
+      label = vim.trim(label) ~= "" and label or "Button"
+      local region = controls.region(ctx, key or label, label, function()
         ctx.runtime:dispatch(action, ctx.form, interactions.fields(ctx.runtime.frame.root, ctx.form))
       end)
       local hl = region.disabled and "OpenUIMuted" or "OpenUIButton"
@@ -411,7 +423,7 @@ local function tool_status(ctx, program)
       local kind = program.statements[name].kind == "query" and "Query " or "Mutation "
       reports[#reports + 1] = text(ctx, kind .. name .. ": " .. indicator[1], indicator[2])
       if status == "error" then
-        local region = controls.region(ctx, "retry/" .. name, function()
+        local region = controls.region(ctx, "retry/" .. name, "Retry " .. name, function()
           ctx.runtime:retry_tool(name)
         end)
         reports[#reports + 1] = L.text("[ Retry " .. name .. " ]", "OpenUIButton", ctx.width, region)

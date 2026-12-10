@@ -33,7 +33,9 @@ function M.draw(ctx, node, items, accordion, paint)
       local panel_key = prefix .. "/" .. key
       local open = accordion and ctx.view.panels[panel_key] or (not accordion and current == key)
       local indicator = accordion and (open and "▾ " or "▸ ") or (open and "● " or "○ ")
-      local region = controls.region(ctx, node.id .. "/" .. key, function()
+      local label = title .. ", " .. (accordion and (open and "expanded" or "collapsed")
+        or (open and "selected" or "unselected"))
+      local region = controls.region(ctx, node.id .. "/" .. key, label, function()
         if accordion then
           ctx.view.panels[panel_key] = not open
         else
