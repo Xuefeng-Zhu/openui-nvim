@@ -1,0 +1,432 @@
+---Map LibrarySpec elements to terminal layouts.
+local L = require("openui.render.layout")
+local charts = require("openui.render.charts")
+local controls = require("openui.render.controls")
+local prose = require("openui.render.prose")
+local tabular = require("openui.render.table")
+local interactions = require("openui.lang.interactions")
+local json = require("openui.lang.json")
+local model = require("openui.lang.model")
+local stringify = require("openui.lang.values").string
+
+local M = {}
+local draw, paint = {}, nil
+local tones = {
+  info = "OpenUIInfo", success = "OpenUISuccess", warning = "OpenUIWarning",
+  error = "OpenUIError", danger = "OpenUIError",
+}
+
+local function narrow(ctx, width)
+  return vim.tbl_extend("force", ctx, { width = width })
+end
+
+local function pending(ctx, value)
+  if value and value.component then
+    return L.text("[" .. value.component .. "]", "OpenUIMuted", ctx.width)
+  end
+  local pulsing = ctx.view.pulse and not ctx.runtime.program.final
+  return L.text("…", pulsing and "OpenUIPendingPulse" or "OpenUIPending", ctx.width)
+end
+
+local function text(ctx, value, hl)
+  if model.is(value, "placeholder") then return pending(ctx, value) end
+  if value == nil or value == json.null then return {} end
+  return L.text(stringify(value), hl, ctx.width)
+end
+
+local function heading(ctx, title, detail)
+  return L.vertical({ text(ctx, title, "OpenUIHeading"), text(ctx, detail, "OpenUIMuted") })
+end
+
+local function image(ctx, alt, source)
+  if model.is(alt, "placeholder") then return pending(ctx, alt) end
+  if model.is(source, "placeholder") then return pending(ctx, source) end
+  local label = stringify(alt)
+  return L.text("[Image" .. (label ~= "" and (" · " .. label) or "") .. "]", "OpenUIImage", ctx.width)
+end
+
+local function each(ctx, items, render)
+  local out = {}
+  if json.is_array(items) then
+    for i, child in ipairs(items) do out[#out + 1] = render(ctx, child, i) end
+  elseif items ~= nil then
+    out[1] = render(ctx, items, 1)
+  end
+  return out
+end
+
+local function row(ctx, items, render, gap, min_width)
+  if not json.is_array(items) then return render(ctx, items) end
+  local columns = math.min(#items, math.max(1, math.floor((ctx.width + gap) / (min_width + gap))))
+  if columns < 2 then return L.vertical(each(ctx, items, render), gap > 0 and 1 or 0) end
+  local width = math.floor((ctx.width - gap * (columns - 1)) / columns)
+  local groups, blocks = {}, {}
+  for i, child in ipairs(items) do
+    blocks[#blocks + 1] = render(narrow(ctx, width), child, i)
+    if #blocks == columns or i == #items then
+      groups[#groups + 1] = L.horizontal(blocks, gap)
+      blocks = {}
+    end
+  end
+  return L.vertical(groups, gap > 0 and 1 or 0)
+end
+
+local function container(ctx, node)
+  local p = node.props
+  local boxed = p.variant ~= "clear"
+  local inside = boxed and narrow(ctx, L.inset(ctx.width)) or ctx
+  local gap = p.gap == "none" and 0 or (p.gap == "l" or p.gap == "xl" or p.gap == "2xl") and 2 or 1
+  local block
+  if p.direction == "row" then
+    block = row(inside, p.children, paint, gap, p.wrap == false and 9 or 17)
+  else
+    block = L.vertical(each(inside, p.children, paint), gap - (gap > 0 and 1 or 0))
+  end
+  if p.title then block = L.vertical({ heading(inside, p.title), block }) end
+  if boxed then return L.box(block, ctx.width) end
+  return block
+end
+
+draw.Stack, draw.Card = container, container
+
+function draw.CardHeader(ctx, _, p) return heading(ctx, p.title, p.subtitle) end
+function draw.InlineHeader(ctx, _, p) return heading(ctx, p.heading, p.description) end
+function draw.Label(ctx, _, p) return text(ctx, p.text, "OpenUISubheading") end
+
+function draw.TextContent(ctx, _, p)
+  local styles = { ["small-heavy"] = "OpenUIBold", ["large-heavy"] = "OpenUIHeading",
+    large = "OpenUISubheading", small = "OpenUIMuted" }
+  if p.text == nil then return pending(ctx) end
+  return text(ctx, p.text, styles[p.size])
+end
+
+function draw.MarkDownRenderer(ctx, _, p)
+  if type(p.textMarkdown) ~= "string" then return pending(ctx, p.textMarkdown) end
+  local boxed = p.variant == "card" or p.variant == "sunk"
+  local block = prose.markdown(p.textMarkdown, boxed and L.inset(ctx.width) or ctx.width)
+  return boxed and L.box(block, ctx.width) or block
+end
+
+function draw.CodeBlock(ctx, _, p)
+  local inside = narrow(ctx, L.inset(ctx.width))
+  local block = L.vertical({ text(inside, p.language, "OpenUISubheading"), text(inside, p.codeString, "OpenUICode") })
+  return L.box(#block > 0 and block or pending(inside), ctx.width)
+end
+
+function draw.Separator(ctx, _, p)
+  return L.text(p.orientation == "vertical" and "│" or ("─"):rep(math.min(32, ctx.width)),
+    "OpenUIBorder", ctx.width)
+end
+
+function draw.Callout(ctx, _, p)
+  if model.is(p.visible, "placeholder") then return pending(ctx, p.visible) end
+  if p.visible ~= nil and ctx.runtime:read(p.visible) ~= true then return {} end
+  local inside = narrow(ctx, L.inset(ctx.width))
+  local tone = tones[p.variant] or "OpenUIInfo"
+  local description = type(p.description) == "string" and prose.markdown(p.description, inside.width)
+    or text(inside, p.description)
+  local block = L.vertical({ text(inside, p.title, tone), description })
+  return L.box(block, ctx.width, tone)
+end
+draw.TextCallout = draw.Callout
+
+function draw.Image(ctx, _, p) return image(ctx, p.alt, p.src) end
+draw.ImageBlock = draw.Image
+
+function draw.ImageGallery(ctx, _, p)
+  return L.flow(each(ctx, p.images, function(part, item)
+    if model.is(item, "placeholder") then return pending(part, item) end
+    return L.vertical({ image(part, item.alt, item.src), text(part, item.details, "OpenUIMuted") })
+  end), ctx.width, 2)
+end
+
+function draw.Tag(ctx, _, p)
+  if type(p.text) ~= "string" then return pending(ctx, p.text) end
+  return text(ctx, "‹" .. p.text .. "›", tones[p.variant] or "OpenUITag")
+end
+
+function draw.TagBlock(ctx, _, p)
+  return L.flow(each(ctx, p.tags, function(part, item)
+    if type(item) ~= "string" then return paint(part, item) end
+    return text(part, "‹" .. item .. "›", "OpenUITag")
+  end), ctx.width, 1)
+end
+
+function draw.Icon(ctx, _, p)
+  if type(p.name) ~= "string" then return pending(ctx, p.name) end
+  return text(ctx, "[" .. p.name .. "]", "OpenUITag")
+end
+
+function draw.Button(ctx, node, p)
+  if type(p.label) ~= "string" then return pending(ctx, p.label) end
+  return controls.button(ctx, node, p.label, p.type == "destructive" and "OpenUIError" or nil)
+end
+
+function draw.IconButton(ctx, node, p)
+  if type(p.name) ~= "string" then return pending(ctx, p.name) end
+  return controls.button(ctx, node, p.name)
+end
+
+function draw.FollowUpItem(ctx, node, p)
+  if type(p.text) ~= "string" then return pending(ctx, p.text) end
+  return controls.button(ctx, node, p.text .. " ↵")
+end
+
+function draw.Buttons(ctx, _, p)
+  local blocks = each(ctx, p.buttons, paint)
+  return p.direction == "column" and L.vertical(blocks) or L.flow(blocks, ctx.width, 2)
+end
+
+function draw.FollowUpBlock(ctx, _, p)
+  return L.flow(each(ctx, p.items, paint), ctx.width, 2)
+end
+
+function draw.Form(ctx, _, p)
+  local inside = vim.tbl_extend("force", narrow(ctx, L.inset(ctx.width)),
+    { form = type(p.name) == "string" and p.name or "" })
+  return L.box(L.vertical({ paint(inside, p.fields or p.children), paint(inside, p.buttons) }, 1), ctx.width)
+end
+
+function draw.FormControl(ctx, _, p)
+  return L.vertical({
+    text(ctx, p.label, "OpenUISubheading"),
+    p.input and paint(ctx, p.input) or pending(ctx),
+    text(ctx, p.hint, "OpenUIMuted"),
+  })
+end
+
+for _, kind in ipairs({
+  "Input", "TextArea", "Select", "DatePicker", "Slider", "CheckBoxGroup", "RadioGroup",
+  "SwitchGroup", "Chips", "OptionCards",
+}) do
+  draw[kind] = function(ctx, node)
+    return controls.input(ctx, node, interactions.field(node), paint)
+  end
+end
+
+local function option(ctx, _, p)
+  return L.vertical({
+    paint(ctx, p.icon or p.topContent),
+    text(ctx, p.label or p.title or p.name, "OpenUISubheading"),
+    text(ctx, p.description or p.subtitle, "OpenUIMuted"),
+  })
+end
+for _, kind in ipairs({ "SelectItem", "CheckBoxItem", "RadioItem", "SwitchItem", "ChipItem", "OptionCard" }) do
+  draw[kind] = option
+end
+
+function draw.Modal(ctx, node, p)
+  if model.is(p.open, "placeholder") then return pending(ctx, p.open) end
+  if ctx.runtime:read(p.open) ~= true then return {} end
+  local inside = narrow(ctx, L.inset(ctx.width))
+  local close = {}
+  if model.is(p.open, "binding") then
+    local region = controls.region(ctx, node.id .. "/close", function() ctx.runtime:set_state(p.open.name, false) end)
+    close = L.text("[ Close ]", "OpenUIButton", inside.width, region)
+  end
+  return L.box(L.vertical({ heading(inside, p.title), paint(inside, p.children), close }, 1), ctx.width)
+end
+
+local function panel(ctx, node, items, accordion)
+  local inside = narrow(ctx, L.inset(ctx.width))
+  if not json.is_array(items) then return paint(inside, items) end
+  local keys, out, content, headers = {}, {}, {}, {}
+  for i, item in ipairs(items) do
+    if model.is(item, "element") then
+      keys[i] = type(item.props.value) == "string" and item.props.value or item.id
+    elseif json.is_array(item) then
+      keys[i] = tostring(i)
+    end
+  end
+  local prefix = (ctx.form or "") .. "/" .. node.id .. "/" .. node.type
+  local current = ctx.view.panels[prefix]
+  if not accordion and not vim.tbl_contains(keys, current) then
+    for i = 1, #items do if keys[i] then current = keys[i]; break end end
+  end
+  for i, item in ipairs(items) do
+    local key = keys[i]
+    if not key then
+      headers[#headers + 1] = paint(inside, item)
+      if accordion then out[#out + 1] = headers[#headers] end
+    else
+      local props = model.is(item, "element") and item.props
+      local title = props and (props.trigger or props.title) or tostring(i)
+      if type(title) ~= "string" then title = "…" end
+      local panel_key = prefix .. "/" .. key
+      local open = accordion and ctx.view.panels[panel_key] or (not accordion and current == key)
+      local indicator = accordion and (open and "▾ " or "▸ ") or (open and "● " or "○ ")
+      local region = controls.region(ctx, node.id .. "/" .. key, function()
+        if accordion then
+          ctx.view.panels[panel_key] = not open
+        else
+          ctx.view.panels[prefix] = key
+        end
+        ctx.view:refresh()
+      end, true)
+      local tab = L.text(indicator .. title, open and "OpenUIHeading" or "OpenUIButton", inside.width, region)
+      if accordion then out[#out + 1] = tab else headers[#headers + 1] = tab end
+      if open then
+        local body = props and (props.content or props.details) or item
+        local page = paint(inside, body)
+        if accordion then out[#out + 1] = page else content = page end
+      end
+    end
+  end
+  if not accordion then out = { L.flow(headers, inside.width, 2), content } end
+  return L.box(L.vertical(out, accordion and 0 or 1), ctx.width)
+end
+
+function draw.Tabs(ctx, node, p) return panel(ctx, node, p.items, false) end
+function draw.Accordion(ctx, node, p) return panel(ctx, node, p.items, true) end
+function draw.Steps(ctx, node, p) return panel(ctx, node, p.items, true) end
+function draw.Carousel(ctx, node, p) return panel(ctx, node, p.children, false) end
+function draw.TabItem(ctx, _, p) return L.vertical({ heading(ctx, p.trigger), paint(ctx, p.content) }) end
+draw.AccordionItem = draw.TabItem
+function draw.StepsItem(ctx, _, p) return heading(ctx, p.title, p.details) end
+
+local function list_item(ctx, node, p, prefix, show_image)
+  local title = type(p.title) == "string" and (prefix or "") .. p.title or p.title
+  local media = show_image and type(p.image) == "table" and image(ctx, p.image.alt, p.image.src) or {}
+  local button = p.action and controls.button(ctx, node, p.actionLabel or stringify(p.title)) or {}
+  return L.vertical({ heading(ctx, title, p.subtitle), media, button })
+end
+
+function draw.ListBlock(ctx, _, p)
+  return L.vertical(each(ctx, p.items, function(inside, item, i)
+    if not model.is(item, "element") then return paint(inside, item) end
+    local prefix = p.variant ~= "image" and (i .. ". ") or "• "
+    return list_item(inside, item, item.props, prefix, p.variant == "image")
+  end), 1)
+end
+
+function draw.ListItem(ctx, node, p) return list_item(ctx, node, p, "• ", true) end
+
+function draw.EntityList(ctx, _, p) return tabular.entities(ctx, p) end
+function draw.Table(ctx, _, p) return tabular.columns(ctx, p.columns, paint) end
+function draw.Col(ctx, _, p) return L.vertical({ heading(ctx, p.label), paint(ctx, p.data) }) end
+function draw.EditableTable(ctx, node) return tabular.editable(ctx, node) end
+
+for _, kind in ipairs({
+  "BarChart", "HorizontalBarChart", "LineChart", "AreaChart", "RadarChart", "PieChart",
+  "RadialChart", "SingleStackedBarChart", "ScatterChart",
+}) do
+  draw[kind] = function(ctx, node) return charts.draw(ctx, node, paint) end
+end
+
+function draw.Series(ctx, _, p)
+  if model.is(p.values, "placeholder") then return pending(ctx, p.values) end
+  return charts.series(stringify(p.category), p.values or {}, ctx.width)
+end
+
+function draw.Slice(ctx, _, p)
+  return text(ctx, stringify(p.category) .. "  " .. stringify(p.value), "OpenUIChart")
+end
+
+function draw.ScatterSeries(ctx, _, p)
+  return L.vertical({ heading(ctx, p.name), paint(ctx, p.points) })
+end
+
+function draw.Point(ctx, _, p)
+  local coordinates = { stringify(p.x), stringify(p.y) }
+  if p.z ~= nil then coordinates[3] = stringify(p.z) end
+  return text(ctx, "(" .. table.concat(coordinates, ", ") .. ")", "OpenUIChart")
+end
+
+function draw.Text(ctx, _, p)
+  local style = p.variant == "heading" and "OpenUIHeading" or nil
+  return L.vertical({ text(ctx, p.value or p.text, style), text(ctx, p.subtext, "OpenUIMuted") })
+end
+function draw.BoldText(ctx, _, p) return heading(ctx, p.value, p.subtext) end
+
+function draw.IconText(ctx, _, p)
+  local title = heading(ctx, p.title, p.subtitle)
+  local icon = paint(ctx, p.icon)
+  return L.flow({ icon, title }, ctx.width, 1)
+end
+
+function draw.ImageText(ctx, _, p)
+  return L.vertical({ image(ctx, p.alt, p.src), heading(ctx, p.title, p.subtitle) })
+end
+draw.ImageTextLarge = draw.ImageText
+
+function draw.MetricIndicatorInline(ctx, _, p)
+  local trend = type(p.trend) == "table" and p.trend
+  local change = trend and trend.value ~= nil and
+    ((trend.direction == "down" and "↓ " or "↑ ") .. stringify(trend.value))
+  return L.flow({
+    text(ctx, p.value, "OpenUIBold"), text(ctx, change or nil, "OpenUIInfo"), text(ctx, p.subtext, "OpenUIMuted"),
+  }, ctx.width, 1)
+end
+
+function draw.MetricIndicatorWithStrikethrough(ctx, node, p)
+  local previous = p.previousValue and "was " .. stringify(p.previousValue) or nil
+  return L.vertical({ draw.MetricIndicatorInline(ctx, node, p), text(ctx, previous, "OpenUIMuted") })
+end
+
+local function card_item(ctx, _, p)
+  local inside, out = narrow(ctx, L.inset(ctx.width)), {}
+  if p.bgImageSrc or p.bgImageAlt then out[#out + 1] = image(inside, p.bgImageAlt, p.bgImageSrc) end
+  for _, key in ipairs({ "lhs", "rhs", "top", "bottom", "header", "title", "body", "tag" }) do
+    out[#out + 1] = paint(inside, p[key])
+  end
+  if type(p.footer) == "table" then
+    out[#out + 1] = paint(inside, p.footer.price)
+    out[#out + 1] = paint(inside, p.footer.button)
+  end
+  return L.box(L.vertical(out), ctx.width)
+end
+
+local function card_block(ctx, node, p)
+  return row(ctx, p.items, function(inside, item, i)
+    local block = paint(inside, item)
+    if not p.action or not model.is(item, "element") then return block end
+    local region = controls.region(inside, node.id .. "/details/" .. i, function()
+      interactions.activate(ctx.runtime, node, ctx.form)
+    end)
+    return L.vertical({ block, L.text("[ View details ]", "OpenUIButton", inside.width, region) })
+  end, 2, 21)
+end
+
+for _, kind in ipairs({ "Snippet", "Overview", "Context", "Composite", "Visual" }) do
+  draw[kind .. "CardItem"], draw[kind .. "CardBlock"] = card_item, card_block
+end
+
+paint = function(ctx, value)
+  if model.is(value, "placeholder") then return pending(ctx, value) end
+  if model.is(value, "element") then
+    local renderer = draw[value.type]
+    return renderer and renderer(ctx, value, value.props) or pending(ctx, { component = value.type })
+  end
+  if json.is_array(value) then return L.vertical(each(ctx, value, paint)) end
+  return text(ctx, value)
+end
+
+function M.draw(view, frame, width)
+  local ctx = { view = view, runtime = view.runtime, width = width }
+  local root = frame.root
+  local presentation = not frame.program.final or #frame.program.unresolved > 0
+  if not presentation then
+    for _, err in ipairs(frame.errors) do
+      if err.code == "unknown-component" then presentation = true; break end
+    end
+  end
+  if presentation then root = frame.evaluator:view_root() or root end
+  local body = root and paint(ctx, root) or {}
+  if not root and not frame.program.final and not view.error then body = pending(ctx) end
+  local reports = {}
+  if view.error then reports[#reports + 1] = text(ctx, view.error, "OpenUIError") end
+  if frame.program.final then
+    for _, err in ipairs(frame.errors) do
+      reports[#reports + 1] = text(ctx, (err.statementId and (err.statementId .. " · ") or "") .. err.message,
+        err.code == "unknown-component" and "OpenUIMuted"
+          or err.severity == "warning" and "OpenUIWarning" or "OpenUIError")
+    end
+    if #frame.program.unresolved > 0 then
+      reports[#reports + 1] = text(ctx, "Unresolved: " .. table.concat(frame.program.unresolved, ", "), "OpenUIMuted")
+    end
+  end
+  return L.vertical({ body, L.vertical(reports) }, 1)
+end
+
+M.handlers = draw
+return M

@@ -167,7 +167,7 @@ function Compiler:call(call, position, top)
   local signature = self.library.components[name]
   if not signature then
     self:report("unknown-component", name)
-    return discard()
+    return { tag = "discard", unknown_component = name }
   end
   local id = self.statement
   if not top then

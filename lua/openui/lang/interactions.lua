@@ -29,6 +29,7 @@ function M.field(element)
   if not input_types[element.type] or type(props.name) ~= "string" then return nil end
   local value = props.value
   if value == nil then value = props.defaultValue end
+  if value == nil and element.type == "EditableTable" then value = props.data end
   return { name = props.name, component_type = element.type:lower(), value = value, rules = props.rules }
 end
 
@@ -63,8 +64,11 @@ end
 ---Activate the exact element and scope retained by a native button callback.
 function M.activate(runtime, element, form, done)
   local action = element.props.action or element.props.share
-  if action == nil and element.type == "Button" then
-    action = model.action("ToAssistant", { values.string(element.props.label) })
+  if action == nil then
+    local label = element.props.label or element.props.text or element.props.name
+    if button_types[element.type] then
+      action = model.action("ToAssistant", { values.string(label) })
+    end
   end
   return runtime:dispatch(action, form, M.fields(runtime.frame.root, form), done)
 end

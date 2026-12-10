@@ -58,7 +58,11 @@ function Evaluator:reference(name, ctx)
     if local_value ~= nil then return local_value end
     if refs.is_state(name) then return present(self.state[name]) end
     local stmt = self.program.statements[name]
-    if not stmt or visited[name] or origin[name] then return nil end
+    if not stmt then
+      if ctx.visual then return model.new("placeholder", { reference = name }) end
+      return nil
+    end
+    if visited[name] or origin[name] then return nil end
     if refs.is_tool(stmt) then
       if self.tool_result then return self.tool_result(name) end
       return NULL
@@ -80,7 +84,12 @@ end
 function Evaluator:evaluate(expr, ctx)
   local tag = expr.tag
   if tag == "literal" then return expr.value end
-  if tag == "discard" then return nil end
+  if tag == "discard" then
+    if ctx.visual and expr.unknown_component then
+      return model.new("placeholder", { component = expr.unknown_component })
+    end
+    return nil
+  end
   if tag == "ref" then return self:reference(expr.name, ctx) end
   if tag == "array" then
     local result = json.array()
@@ -98,11 +107,16 @@ function Evaluator:evaluate(expr, ctx)
     end
     return json.object(result, order)
   end
+  -- Only structural expressions carry placeholders. Computations keep their
+  -- normal values, including conditions, function arguments and action plans.
+  local visual = ctx.visual
+  if visual then ctx = context(ctx, { visual = false }) end
   if tag == "access" then
     return values.access(self:value(expr.value, ctx), self:value(expr.key, ctx), expr.member)
   end
   if tag == "conditional" then
     local branch = values.truthy(self:value(expr.condition, ctx)) and expr.yes or expr.no
+    if visual then ctx = context(ctx, { visual = true }) end
     return self:value(branch, ctx)
   end
   if tag == "unary" then
@@ -123,13 +137,17 @@ function Evaluator:evaluate(expr, ctx)
     return values.binary(expr.op, left, self:value(expr.right, ctx))
   end
   if tag == "assign" then return self:value(expr.value, ctx) end
-  if tag == "component" then return self:component(expr, ctx) end
+  if tag == "component" then
+    if visual then ctx = context(ctx, { visual = true }) end
+    return self:component(expr, ctx)
+  end
   if tag == "call" then return self:call(expr, ctx) end
 end
 
 function Evaluator:check(value, schema, ctx, keep_null)
   if value == nil or (value == NULL and keep_null) then return value, false end
   schema = self.library:data_schema(schema)
+  if ctx.visual and model.is(value, "placeholder") then return value, false end
   if json.is_array(value) and type(schema) == "table" and schema.items ~= nil
     and not Library.options(schema) and not self.library:slot(schema) then
     local filtered, failed = json.array(), false
@@ -173,6 +191,9 @@ function Evaluator:component(expr, ctx)
       value = model.new("binding", { name = prop.name })
     else
       local bad
+      if ctx.visual and self.library:slot(param.schema) == "action" then
+        prop_ctx = context(prop_ctx, { visual = false })
+      end
       value, bad = self:parameter(self:value(prop, prop_ctx), param, prop_ctx, true)
       if value == nil and param.required and (bad or self.final) then
         if not bad and prop and prop.tag ~= "discard" then
@@ -188,6 +209,16 @@ function Evaluator:component(expr, ctx)
     type = expr.name, props = json.object(props, order), statement_id = ctx.statement,
     id = expr.id, component_id = expr.id,
   })
+end
+
+---Evaluate a display tree with placeholders, leaving the frame and its errors intact.
+function Evaluator:view_root()
+  local entry = self.program.entry
+  if not entry or self.program.statements[entry].kind ~= "value" then return nil end
+  local view = setmetatable({ errors = {} }, { __index = self })
+  local ctx = Evaluator.context(entry)
+  ctx.visual = true
+  return view:reference(entry, ctx)
 end
 
 function Evaluator:parameters(expr, signature, ctx, action)
