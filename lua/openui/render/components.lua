@@ -328,10 +328,10 @@ local function card_item(ctx, _, p)
 end
 
 local function card_block(ctx, node, p)
-  return row(ctx, p.items, function(inside, item, i)
+  return row(ctx, p.items, function(inside, item)
     local block = paint(inside, item)
     if not p.action or not model.is(item, "element") then return block end
-    local region = controls.region(inside, node.id .. "/details/" .. i, function()
+    local region = controls.region(inside, node.id .. "/details/" .. item.id, function()
       interactions.activate(ctx.runtime, node, ctx.form)
     end)
     return L.vertical({ block, L.text("[ View details ]", "OpenUIButton", inside.width, region) })
@@ -345,15 +345,31 @@ end
 paint = function(ctx, value)
   if model.is(value, "placeholder") then return pending(ctx, value) end
   if model.is(value, "element") then
+    local base = ctx.scope .. "/" .. value.id .. ":" .. value.type
+    local occurrence = (ctx.occurrences[base] or 0) + 1
+    ctx.occurrences[base] = occurrence
+    local scope = base .. "#" .. occurrence
+    local node_ctx = vim.tbl_extend("force", ctx, { scope = scope })
     local renderer = draw[value.type]
-    return renderer and renderer(ctx, value, value.props) or pending(ctx, { component = value.type })
+    local block = renderer and renderer(node_ctx, value, value.props) or pending(ctx, { component = value.type })
+    local spans = {}
+    for _, line in ipairs(block) do
+      for _, piece in ipairs(line) do
+        if not piece.key then
+          local region = piece.control and piece.control.key or scope
+          spans[region] = (spans[region] or 0) + 1
+          piece.key = region .. "@" .. spans[region]
+        end
+      end
+    end
+    return block
   end
   if json.is_array(value) then return L.vertical(each(ctx, value, paint)) end
   return text(ctx, value)
 end
 
 function M.draw(view, frame, width)
-  local ctx = { view = view, runtime = view.runtime, width = width }
+  local ctx = { view = view, runtime = view.runtime, width = width, scope = "", occurrences = {} }
   local root = frame.root
   for _, err in ipairs(frame.errors) do
     if err.code == "unknown-component" then

@@ -43,7 +43,7 @@ function View.new(runtime, opts)
   vim.bo[buf].modifiable = false
   local self = setmetatable({
     runtime = runtime, opts = opts, buf = buf, closed = false, panels = {},
-    rows = { { text = "", marks = {} } }, controls = {}, title = opts.title or "OpenUI",
+    rows = { { text = "", marks = {} } }, controls = {}, mark_ids = {}, title = opts.title or "OpenUI",
     timer = assert(vim.uv.new_timer()),
     augroup = api.nvim_create_augroup("OpenUIView" .. buf, { clear = true }),
   }, View)
@@ -199,7 +199,7 @@ function View:refresh()
   local saved = save_view(self.win)
   local old_focus = self.controls[self:_under_cursor() or (not saved and self.focus)]
   local previous_count = #self.rows
-  local prefix, suffix = buffer.update(self.buf, self.rows, rows)
+  local prefix, suffix = buffer.update(self.buf, self.rows, rows, self.mark_ids)
   self.rows, self.controls = rows, targets
   floats.resize(self, width, height)
   if saved then

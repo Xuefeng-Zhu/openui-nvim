@@ -52,7 +52,7 @@ local function snapshot(root)
   })
   local positions = {}
   for _, mark in ipairs(marks(view)) do
-    if mark[4].hl_group ~= "OpenUIBorder" then
+    if mark[4].hl_group and mark[4].hl_group ~= "OpenUIBorder" then
       positions[#positions + 1] = { mark[2], mark[3], mark[4].end_col, mark[4].hl_group }
     end
   end
@@ -162,6 +162,45 @@ tail = TextContent("Tail", "small")
   runtime:load(parser:finish())
   view:refresh()
   assert(runtime.program.final)
+  view:close()
+end
+
+local function stable_regions()
+  local runtime, parser = lang.Runtime.new(), lang.StreamingParser.new()
+  local first = [[
+root = Stack([leading, field, tail])
+$value = "Default"
+field = Input("name", "", "text", null, $value)
+]]
+  runtime:load(parser:push(first))
+  local view = View.new(runtime)
+  local function id_at(fragment, hl)
+    for _, mark in ipairs(marks(view)) do
+      local line = lines(view)[mark[2] + 1]
+      if mark[4].hl_group == hl and line:find(fragment, 1, true) then return mark[1] end
+    end
+    error("No region for " .. fragment)
+  end
+  local field_mark = id_at("Default", "OpenUIInput")
+  runtime:load(parser:push([[
+leading = TextContent("Before")
+tail = TextContent("After")
+]]))
+  view:refresh()
+  equal(id_at("Default", "OpenUIInput"), field_mark)
+  runtime:load(parser:finish())
+  view:refresh()
+  focus(view, "field")
+  local input = vim.ui.input
+  vim.ui.input = function(_, done) done("Edited") end
+  key("<CR>")
+  vim.ui.input = input
+  equal(id_at("Edited", "OpenUIInput"), field_mark)
+  runtime:load(first .. 'leading = TextContent("Changed before")\ntail = TextContent("Changed after")')
+  view:refresh()
+  equal(id_at("Edited", "OpenUIInput"), field_mark)
+  equal(view.controls[view.focus].key:match("/field#%d+$"), "/field#1")
+  equal(runtime.state["$value"], "Edited")
   view:close()
 end
 
@@ -295,6 +334,7 @@ function M.run(root)
     { "two-way binding", function() interaction(root, "state/002-binding-two-way") end },
     { "validation and keyboard focus", validation },
     { "streaming diff and cursor", streaming },
+    { "stable regions across streaming and edits", stable_regions },
     { "panels and unknown components", panels_and_unknown },
     { "choices, switches, slider and table edits", choices_and_table },
     { "file updates and replay", function() file_and_replay(root) end },

@@ -6,15 +6,18 @@ local values = require("openui.lang.values")
 local M = {}
 
 function M.region(ctx, key, activate, during_stream)
-  if not during_stream and not ctx.runtime.program.final then return nil end
-  return { key = (ctx.form or "") .. "/" .. key, activate = activate }
+  return {
+    key = ctx.scope .. "/" .. (ctx.form or "") .. "/" .. key,
+    activate = activate,
+    disabled = not during_stream and not ctx.runtime.program.final,
+  }
 end
 
 function M.button(ctx, node, label, hl)
   local control = M.region(ctx, node.id, function()
     interactions.activate(ctx.runtime, node, ctx.form)
   end)
-  return L.text("[ " .. label .. " ]", control and (hl or "OpenUIButton") or "OpenUIMuted",
+  return L.text("[ " .. label .. " ]", control.disabled and "OpenUIMuted" or (hl or "OpenUIButton"),
     ctx.width, control)
 end
 

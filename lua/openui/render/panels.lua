@@ -16,7 +16,7 @@ function M.draw(ctx, node, items, accordion, paint)
       keys[i] = tostring(i)
     end
   end
-  local prefix = (ctx.form or "") .. "/" .. node.id .. "/" .. node.type
+  local prefix = ctx.scope
   local current = ctx.view.panels[prefix]
   if not accordion and not vim.tbl_contains(keys, current) then
     for i = 1, #items do if keys[i] then current = keys[i]; break end end
