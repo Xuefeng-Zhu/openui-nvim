@@ -6,6 +6,7 @@ local llm = require("openui.llm")
 local source_text = require("openui.lang.source")
 local View = require("openui.render")
 local M = {}
+local sessions = {}
 
 local Session = {}
 Session.__index = Session
@@ -97,13 +98,38 @@ local function session(opts, suffix)
   local view_opts = vim.tbl_extend("force", window, { title = self.title })
   local on_close = view_opts.on_close
   view_opts.on_close = function()
+    sessions[self.view.buf] = nil
     self:_cancel()
     self.runtime:close()
     if self.group then api.nvim_del_augroup_by_id(self.group) end
     if on_close then on_close() end
   end
   self.view = View.new(self.runtime, view_opts)
+  sessions[self.view.buf] = self
   return self
+end
+
+function M.current()
+  return sessions[api.nvim_get_current_buf()]
+end
+
+---Merge a completed patch and repaint this session's existing view.
+function Session:apply_patch(patch)
+  assert(not self.view.closed and self.runtime.program.final and not self.active,
+    "An OpenUI view must finish streaming before applying a patch")
+  local frame = self.runtime:apply_patch(patch)
+  self.source = self.runtime.source
+  local latest = self.messages[#self.messages]
+  if latest and latest.role == "assistant" then latest.content = self.source end
+  self.view:refresh()
+  return frame
+end
+
+function M.patch(path)
+  local current = assert(M.current(), "Run :OpenUIPatch in an OpenUI float")
+  local patch, err = json.read(vim.fn.expand(path))
+  assert(patch, err)
+  return current:apply_patch(patch)
 end
 
 function Session:_begin(title)

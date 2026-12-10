@@ -326,6 +326,67 @@ local function file_and_replay(root)
   api.nvim_buf_delete(origin, { force = true })
 end
 
+local function live_patch(root)
+  local source_buf = api.nvim_create_buf(false, true)
+  api.nvim_set_current_buf(source_buf)
+  api.nvim_buf_set_lines(source_buf, 0, -1, false, {
+    'root = Stack([headline, field, data, button])',
+    '$value = "Default"',
+    '$keep = "Unused state"',
+    'headline = TextContent("Before")',
+    'field = Input("name", "", "text", null, $value)',
+    'data = TextContent(query.text)',
+    'query = Query("read", args, {})',
+    'args = {id: 1}',
+    'button = Button("Save", @Run(save))',
+    'save = Mutation("write", args)',
+    'unused = Query("unused", {}, {})',
+  })
+  local runs = 0
+  local session = chat.file(nil, { runtime = { tools = {
+    read = function() runs = runs + 1; return { text = "Query result" } end,
+    unused = function() return {} end,
+  } } })
+  local view = session.view
+  local win, buf = view.win, view.buf
+  session.runtime:set_state("$value", "Typed")
+  view:refresh()
+  focus(view, "field")
+  local id
+  for _, mark in ipairs(marks(view)) do
+    if mark[4].hl_group == "OpenUIInput" then id = mark[1] end
+  end
+  assert(id)
+  local file = vim.fn.tempname()
+  vim.fn.writefile({
+    "Some prose.",
+    '```openui',
+    'headline = TextContent("After")',
+    'headline = TextContent("Final")',
+    '$value = null',
+    'data = TextContent("Cut off',
+    '```',
+  }, file)
+  dofile(root .. "/../../../plugin/openui.lua")
+  vim.cmd.OpenUIPatch(file)
+  vim.fn.delete(file)
+  local program = session.runtime.program
+  equal(program.order, {
+    "root", "$keep", "headline", "field", "data", "query", "args", "button", "save",
+  })
+  assert(content(view):find("Final", 1, true))
+  assert(content(view):find("Query result", 1, true))
+  assert(content(view):find("Typed", 1, true))
+  equal(runs, 1)
+  equal(view.win, win)
+  equal(view.buf, buf)
+  equal(view.controls[view.focus].key:match("/field#%d+$"), "/field#1")
+  assert(#api.nvim_buf_get_extmark_by_id(buf, buffer.ns, id, {}) > 0)
+  assert(api.nvim_buf_get_lines(source_buf, 3, 4, false)[1]:find("Before", 1, true))
+  session:close()
+  api.nvim_buf_delete(source_buf, { force = true })
+end
+
 local function conversation()
   local before, open = llm.stream, vim.ui.open
   local messages, cancelled, url, session = {}, false, nil, nil
@@ -387,6 +448,7 @@ function M.run(root)
     { "query and mutation lifecycle with keyboard retry", tools_in_float },
     { "panels and unknown components", panels_and_unknown },
     { "choices, switches, slider and table edits", choices_and_table },
+    { "completed patch updates an open float", function() live_patch(root) end },
     { "file updates and replay", function() file_and_replay(root) end },
     { "follow-up and URLs", conversation },
     { "SSE decoding", sse },

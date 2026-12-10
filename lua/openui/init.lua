@@ -12,6 +12,8 @@ function M.open(prompt) return require("openui.chat").open(prompt, config) end
 function M.file(path) return require("openui.chat").file(path, config) end
 function M.replay(path, ms) return require("openui.chat").replay(path, ms, config) end
 
+function M.patch(path) return require("openui.chat").patch(path) end
+
 function M.config() return config end
 
 return M

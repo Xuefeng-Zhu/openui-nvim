@@ -63,7 +63,7 @@ function M.roots(statements, order, entry)
   return roots
 end
 
-function M.reachable(statements, roots, reads)
+function M.reachable(statements, roots, reads, follow_declarations)
   local reached, unresolved, pending, active, missing = {}, {}, {}, {}, {}
   for i = #roots, 1, -1 do pending[#pending + 1] = { roots[i] } end
   while #pending > 0 do
@@ -82,7 +82,7 @@ function M.reachable(statements, roots, reads)
       local children = reads and reads[name] or M.collect(stmt.value)
       for i = #children, 1, -1 do
         local child = children[i]
-        if not M.is_state(child) and not M.is_tool(statements[child]) then
+        if follow_declarations or (not M.is_state(child) and not M.is_tool(statements[child])) then
           pending[#pending + 1] = { child }
         end
       end

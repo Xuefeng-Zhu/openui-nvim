@@ -13,14 +13,16 @@ local M = {}
 ---@return string
 function M.merge(current, patch, library)
   local unprefixed = (library or Library.default()):unprefixed()
-  local function statements(text)
+  local function statements(text, skip_incomplete)
     local result = syntax.scan(source.prepare(text, true), unprefixed)
-    result.completed[#result.completed + 1] = result.tail
+    if not (skip_incomplete and result.incomplete) then
+      result.completed[#result.completed + 1] = result.tail
+    end
     return result.completed
   end
   local merged, order, replacements, patch_order = {}, {}, {}, {}
   for _, stmt in ipairs(statements(current)) do refs.put(merged, order, stmt) end
-  for _, stmt in ipairs(statements(patch)) do refs.put(replacements, patch_order, stmt) end
+  for _, stmt in ipairs(statements(patch, true)) do refs.put(replacements, patch_order, stmt) end
   for _, name in ipairs(patch_order) do
     local stmt = replacements[name]
     if stmt.value.tag == "literal" and stmt.value.value == json.null then
@@ -34,7 +36,13 @@ function M.merge(current, patch, library)
     if merged[name] then alive[#alive + 1] = name end
   end
   local kept = merged
-  if merged.root then kept = refs.reachable(merged, refs.roots(merged, alive, "root")) end
+  if merged.root then
+    local roots = { "root" }
+    for _, name in ipairs(alive) do
+      if merged[name].kind == "state" then roots[#roots + 1] = name end
+    end
+    kept = refs.reachable(merged, roots, nil, true)
+  end
   local lines = {}
   for _, name in ipairs(alive) do
     if kept[name] then lines[#lines + 1] = merged[name].source end
