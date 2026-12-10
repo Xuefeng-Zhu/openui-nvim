@@ -24,6 +24,7 @@ function M.draw(ctx, node, items, accordion, paint)
     for i = 1, #items do
       if keys[i] then
         current = keys[i]
+        ctx.view.panels[prefix] = current
         break
       end
     end

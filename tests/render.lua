@@ -355,6 +355,37 @@ tail = TextContent("After")
   view:close()
 end
 
+local function streaming_tab_selection()
+  local runtime, parser = lang.Runtime.new(), lang.StreamingParser.new()
+  runtime:load(parser:push([[
+root = Tabs([late, ready])
+ready = TabItem("ready", "Ready", [body])
+body = TextContent("Already visible", "large-heavy")
+]]))
+  local view = View.new(runtime)
+  focus(view, "ready")
+  local function selected()
+    for _, mark in ipairs(marks(view)) do
+      if
+        mark[4].hl_group == "OpenUIHeading" and lines(view)[mark[2] + 1]:find("Ready", 1, true)
+      then
+        return mark[1]
+      end
+    end
+  end
+  local ready_id = assert(selected())
+  runtime:load(parser:push('late = TabItem("late", "Late", [TextContent("Other page")])\n'))
+  view:refresh()
+  equal(selected(), ready_id)
+  assert(content(view):find("Already visible", 1, true))
+  assert(not content(view):find("Other page", 1, true))
+  equal(view.controls[view.focus].label, "Ready, selected")
+  runtime:load(parser:finish())
+  view:refresh()
+  equal(selected(), ready_id)
+  view:close()
+end
+
 local function themed_float()
   local openui = require("openui")
   local background, truecolor = vim.o.background, vim.o.termguicolors
@@ -827,6 +858,7 @@ function M.run(root)
     { "streaming diff and cursor", streaming },
     { "pending required props omit the component", pending_required_props },
     { "stable regions across streaming and edits", stable_regions },
+    { "selected tab survives an earlier late reference", streaming_tab_selection },
     { "all nine validation rules block native submission", all_validation_rules },
     { "keyboard focus and plain-text description without true color", accessibility },
     { "theme in light and dark with terminal colors", themed_float },
