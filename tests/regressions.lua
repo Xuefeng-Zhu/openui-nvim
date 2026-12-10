@@ -1,0 +1,199 @@
+local lang = require("openui.lang")
+local json = require("openui.lang.json")
+
+local cases = {}
+
+function cases.partial_frames_and_redefinitions(library)
+  local stream = lang.StreamingParser.new(library)
+  local runtime = lang.Runtime.new(library)
+  local frame = runtime:load(stream:push('root = Stack([item])\nitem = Text("first")\n'))
+  assert(frame.root.props.children[1].props.text == "first")
+  frame = runtime:load(stream:push('item = Text("sec'))
+  assert(frame.program.incomplete and frame.root.props.children[1].props.text == "first")
+  frame = runtime:load(stream:push('ond")'))
+  assert(not frame.program.incomplete and frame.root.props.children[1].props.text == "second")
+  runtime:load(stream:finish())
+  frame = runtime:load(stream:push('root = Stack([missing, Text("new")])'))
+  assert(#frame.root.props.children == 1 and frame.root.props.children[1].props.text == "new")
+end
+
+function cases.marker_and_utf8_splits(library)
+  local text = 'root = Text("old")]]>openui:content?library=test\r\n'
+    .. 'root = Text("réservé 📝")\r\n]]>openui:context\r\nroot = Text("ignore")\r\n]]>openui:end'
+  local batch = lang.parse(text, library)
+  for i = 1, #text do
+    local stream = lang.StreamingParser.new(library)
+    stream:push(text:sub(1, i))
+    stream:push(text:sub(i + 1))
+    assert(json.equal(stream:finish(), batch), "marker or UTF-8 split at byte " .. i)
+  end
+  local frame = lang.Runtime.new(library):load(batch)
+  assert(frame.root.props.text == "réservé 📝")
+end
+
+function cases.provisional_and_persisted_state(library)
+  local stream = lang.StreamingParser.new(library)
+  local runtime = lang.Runtime.new(library, { state = { ["$host"] = false } })
+  runtime:load(stream:push('$name = "pr'))
+  assert(runtime.state["$name"] == "pr")
+  runtime:load(stream:push('istine"\n$edited = "part'))
+  assert(runtime.state["$name"] == "pristine")
+  runtime:set_state("$edited", "entered")
+  runtime:load(stream:push('ial"\n$host = true\nroot = Text($name)'))
+  runtime:load(stream:finish())
+  assert(runtime.state["$edited"] == "entered" and runtime.state["$host"] == false)
+  runtime:apply_patch('$name = null\n$edited = "new default"')
+  assert(runtime.frame.root.props.text == "pristine" and runtime.state["$edited"] == "entered")
+  runtime:reset_state("$name", "$edited")
+  assert(runtime.state["$name"] == lang.null and runtime.state["$edited"] == "new default")
+end
+
+function cases.each_captures_deferred_state(library)
+  local runtime = lang.Runtime.new(library)
+  runtime:load([=[
+root = Stack(@Each([{id: "a"}, {id: "b"}], "item", Button(item.id, @Set($selected, item.id))))
+]=])
+  local buttons = runtime.frame.root.props.children
+  assert(#buttons == 2 and #runtime.program.unresolved == 0)
+  assert(lang.interactions.activate(runtime, buttons[2]))
+  assert(runtime.state["$selected"] == "b")
+end
+
+function cases.query_waits_and_discards_stale_work(library)
+  local pending = {}
+  local provider = {
+    names = function() return { "parent", "child" } end,
+    call = function(_, name, args, done)
+      local request = { name = name, args = args, done = done }
+      pending[#pending + 1] = request
+      return function() request.cancelled = true end
+    end,
+  }
+  local runtime = lang.Runtime.new(library, { tools = provider })
+  local stream = lang.StreamingParser.new(library)
+  runtime:start()
+  runtime:load(stream:push([=[
+$selection = "a"
+root = Text(child.label)
+child = Query("child", {id: parent.id}, {label: "waiting"})
+parent = Query("parent", {requested: $selection}, {id: "default"})
+]=]))
+  assert(#pending == 0 and runtime.frame.root.props.text == "waiting")
+  runtime:load(stream:finish())
+  assert(#pending == 1 and pending[1].args.requested == "a")
+  assert(runtime:query_status("parent").__openui_loading)
+  runtime:set_state("$selection", "b")
+  assert(#pending == 2 and pending[1].cancelled and pending[2].args.requested == "b")
+  pending[1].done({ id = "obsolete" })
+  assert(#pending == 2 and runtime.frame.root.props.text == "waiting")
+  pending[2].done({ id = "b" })
+  assert(#pending == 3 and pending[3].name == "child" and pending[3].args.id == "b")
+  pending[3].done({ label = "B" })
+  runtime:set_state("$selection", "c")
+  assert(runtime.frame.root.props.text == "B" and runtime:query_status("parent").__openui_refetching)
+  runtime:close()
+  assert(pending[4].cancelled)
+  pending[4].done({ id = "c" })
+  assert(#pending == 4 and runtime.frame.root.props.text == "B")
+end
+
+function cases.mutation_awaits_and_rejects_concurrency(library)
+  local events, finish, results = {}, nil, {}
+  local runtime = lang.Runtime.new(library, {
+    on_event = function(event) events[#events + 1] = event end,
+    tools = {
+      names = function() return { "save" } end,
+      call = function(_, _, _, done) finish = done end,
+    },
+  })
+  runtime:load([=[
+root = Stack([Button("Save", Action([@Run(save), @ToAssistant("Saved")])), Text(save.status)])
+save = Mutation("save", {})
+]=])
+  runtime:start()
+  local function result(ok) results[#results + 1] = ok end
+  assert(lang.interactions.click(runtime, "root.0", result))
+  assert(runtime.frame.root.props.children[2].props.text == "loading")
+  assert(not lang.interactions.click(runtime, "root.0", result))
+  assert(#results == 1 and results[1] == false and #events == 0)
+  finish(nil, { code = "mcp-error", message = "offline" })
+  assert(#results == 2 and results[2] == false and #events == 0)
+  assert(runtime.frame.errors[1].code == "mcp-error")
+  assert(lang.interactions.click(runtime, "root.0", result))
+  finish(false)
+  assert(#results == 3 and results[3] and events[1].humanFriendlyMessage == "Saved")
+  assert(runtime.frame.root.props.children[2].props.text == "success" and #runtime.frame.errors == 0)
+end
+
+function cases.periodic_refresh(library)
+  local count, timers = 0, {}
+  local runtime = lang.Runtime.new(library, {
+    tools = { read = function() count = count + 1; return { text = tostring(count) } end },
+    schedule = function(seconds, callback)
+      assert(seconds == 2)
+      local timer = { tick = callback }
+      timers[#timers + 1] = timer
+      return function() timer.cancelled = true end
+    end,
+  })
+  runtime:start()
+  runtime:load('root = Text(data.text)\ndata = Query("read", {}, {text: "default"}, 2)')
+  assert(runtime.frame.root.props.text == "1" and #timers == 1)
+  timers[1].tick()
+  assert(runtime.frame.root.props.text == "2" and #timers == 2)
+  runtime:close()
+  assert(timers[2].cancelled)
+  timers[2].tick()
+  assert(count == 2)
+end
+
+function cases.diagnostic_deduplication_and_render_recovery(library)
+  local errors = {}
+  local runtime = lang.Runtime.new(library, {
+    on_errors = function(value) errors[#errors + 1] = value end,
+  })
+  runtime:load('root = Text("first")')
+  assert(runtime:render_view(function() return "view" end) == "view")
+  local function fail() error("render broke", 0) end
+  assert(runtime:render_view(fail) == "view")
+  assert(runtime:render_view(fail) == "view")
+  assert(#errors == 1 and errors[1][1].code == "render-error")
+  runtime:render_view(function() return "recovered" end)
+  assert(#errors == 2 and #errors[2] == 0)
+  runtime:load('root = $switch ? null : Text("light")')
+  runtime:set_state("$switch", true)
+  assert(#errors == 3 and errors[3][1].source == "runtime" and errors[3][1].code == "no-root")
+  runtime:set_state("$switch", true)
+  assert(#errors == 3)
+  runtime:load(lang.StreamingParser.new(library):push('root = Text("next"'))
+  assert(#errors == 4 and #errors[4] == 0)
+end
+
+function cases.validation_and_bundled_library()
+  local library = lang.LibrarySpec.default()
+  assert(#json.keys(library.components) == 84 and library.components.FollowUpItem)
+  assert(library.components.Input.params[1].name == "name")
+  assert(library.components.Input.bindable.value)
+  assert(lang.validate_field("AB-12", { pattern = "^(AB|CD)-[0-9]{2,4}$" }) == nil)
+  assert(lang.validate_field("BC-12", { pattern = "^(AB|CD)-[0-9]{2,4}$" }) == "Invalid format")
+  assert(lang.validate_field("📝", { maxLength = 1 }) ~= nil)
+  assert(lang.validate_field("https://[::1]:8080/a", { url = true }) == nil)
+end
+
+local M = {}
+function M.run(root)
+  local suite = { name = "Language regressions", passed = 0, total = 0 }
+  local library = lang.LibrarySpec.load(root .. "/library.json")
+  for _, name in ipairs(json.keys(cases)) do
+    suite.total = suite.total + 1
+    local ok, err = xpcall(function() cases[name](library) end, debug.traceback)
+    if ok then
+      suite.passed = suite.passed + 1
+    else
+      io.stderr:write(name, "\n", err, "\n")
+    end
+  end
+  return suite
+end
+
+return M
