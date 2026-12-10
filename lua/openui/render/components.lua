@@ -134,9 +134,6 @@ function draw.TextContent(ctx, _, p)
     large = "OpenUISubheading",
     small = "OpenUIMuted",
   }
-  if p.text == nil then
-    return pending(ctx)
-  end
   return text(ctx, p.text, styles[p.size])
 end
 
@@ -155,7 +152,7 @@ function draw.CodeBlock(ctx, _, p)
     text(inside, p.language, "OpenUISubheading"),
     text(inside, p.codeString, "OpenUICode"),
   })
-  return L.box(#block > 0 and block or pending(inside), ctx.width)
+  return L.box(block, ctx.width)
 end
 
 function draw.Separator(ctx, _, p)

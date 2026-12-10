@@ -32,10 +32,8 @@ function M.draw(ctx, node, items, accordion, paint)
   for i, item in ipairs(items) do
     local key = keys[i]
     if not key then
-      headers[#headers + 1] = paint(inside, item)
-      if accordion then
-        out[#out + 1] = headers[#headers]
-      end
+      local target = accordion and out or headers
+      target[#target + 1] = paint(inside, item)
     else
       local props = model.is(item, "element") and item.props
       local title = props and (props.trigger or props.title) or tostring(i)
