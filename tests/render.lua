@@ -450,6 +450,63 @@ local function all_validation_rules()
   view:close()
 end
 
+local function url_and_pattern_validation()
+  -- Expected results from the pinned Lang Core validate/parseStructuredRules.
+  local cases = {
+    { "https://999.999.999.999", { url = true }, false },
+    { "https://1.2.3.256/", { url = true }, false },
+    { "https://1.2.3.example/", { url = true }, true },
+    { "https://example.123/", { url = true }, false },
+    { "https://0x7f.1./", { url = true }, true },
+    { "https://09.0.0.1/", { url = true }, false },
+    { "https://[abc:def]/", { url = true }, false },
+    { "https://[:::1]/", { url = true }, false },
+    { "https://[2001:db8:0:0:0:0:2:1]/", { url = true }, true },
+    { "https://[::ffff:192.0.2.1]/", { url = true }, true },
+    { "https://[::ffff:192.000.2.1]/", { url = true }, false },
+    { "https://[fe80::1%25eth0]/", { url = true }, false },
+    { "mailto:user@example.org", { url = true }, true },
+    { "😀", { pattern = "^.$" }, false },
+    { "😀", { pattern = "^..$" }, true },
+    { "😀", { pattern = "^😀$" }, true },
+    { "😀", { pattern = [[^\uD83D\uDE00$]] }, true },
+    { "😀😀", { pattern = "^😀+$" }, false },
+    { "é", { pattern = "^.$" }, true },
+  }
+  local submissions = 0
+  local runtime = lang.Runtime.new(nil, {
+    on_event = function()
+      submissions = submissions + 1
+    end,
+  })
+  runtime:load([[
+root = Form("check", Buttons([send]), [FormControl("Value", field)])
+field = Input("value", "")
+send = Button("Submit")
+]])
+  local view = View.new(runtime)
+  local input = vim.ui.input
+  local ok, err = xpcall(function()
+    for _, case in ipairs(cases) do
+      local value, rules, valid = unpack(case)
+      runtime:apply_patch('field = Input("value", "", "text", ' .. json.encode(rules) .. ")")
+      vim.ui.input = function(_, callback)
+        callback(value)
+      end
+      focus(view, "field")
+      key("<CR>")
+      local before = submissions
+      focus(view, "send")
+      key("<CR>")
+      assert((submissions > before) == valid, json.encode(case))
+      assert((content(view):find("Error: ", 1, true) == nil) == valid, json.encode(case))
+    end
+  end, debug.traceback)
+  vim.ui.input = input
+  view:close()
+  assert(ok, err)
+end
+
 local function accessibility()
   local truecolor = vim.o.termguicolors
   vim.o.termguicolors = false
@@ -1741,6 +1798,7 @@ function M.run(root)
     { "selected tab survives an earlier late reference", streaming_tab_selection },
     { "required checkbox group needs a selection", required_checkbox_group },
     { "all nine validation rules block native submission", all_validation_rules },
+    { "native URL and pattern validation matches Lang Core cases", url_and_pattern_validation },
     { "keyboard focus and plain-text description without true color", accessibility },
     { "theme in light and dark with terminal colors", themed_float },
     { "query and mutation lifecycle with keyboard retry", tools_in_float },

@@ -8,7 +8,16 @@ local M = {}
 local function characters(text)
   local result = {}
   for char in text:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
-    result[#result + 1] = char
+    if #char == 4 then
+      -- JavaScript regexes without flags consume UTF-16 code units.
+      local a, b, c, d = char:byte(1, 4)
+      local code = (a - 240) * 262144 + (b - 128) * 4096 + (c - 128) * 64 + d - 128
+      local pair = code - 0x10000
+      result[#result + 1] = json.utf8(0xD800 + math.floor(pair / 1024))
+      result[#result + 1] = json.utf8(0xDC00 + pair % 1024)
+    else
+      result[#result + 1] = char
+    end
   end
   return result
 end
