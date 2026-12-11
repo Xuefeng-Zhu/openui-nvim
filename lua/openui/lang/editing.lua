@@ -24,32 +24,27 @@ function M.merge(current, patch, library)
   if #changes == 0 then
     return current
   end
-  local replacements, patch_order = {}, {}
-  for _, stmt in ipairs(changes) do
-    refs.put(replacements, patch_order, stmt)
-  end
   local merged, order = {}, {}
   for _, stmt in ipairs(statements(current)) do
     refs.put(merged, order, stmt)
   end
-  for _, name in ipairs(patch_order) do
-    local stmt = replacements[name]
+  for _, stmt in ipairs(changes) do
     if stmt.value.tag == "literal" and stmt.value.value == json.null then
-      merged[name] = nil
+      merged[stmt.name] = nil
+      for i, name in ipairs(order) do
+        if name == stmt.name then
+          table.remove(order, i)
+          break
+        end
+      end
     else
       refs.put(merged, order, stmt)
-    end
-  end
-  local alive = {}
-  for _, name in ipairs(order) do
-    if merged[name] then
-      alive[#alive + 1] = name
     end
   end
   local kept = merged
   if merged.root then
     local roots = { "root" }
-    for _, name in ipairs(alive) do
+    for _, name in ipairs(order) do
       if merged[name].kind == "state" then
         roots[#roots + 1] = name
       end
@@ -57,7 +52,7 @@ function M.merge(current, patch, library)
     kept = refs.reachable(merged, roots, nil, true)
   end
   local lines = {}
-  for _, name in ipairs(alive) do
+  for _, name in ipairs(order) do
     if kept[name] then
       lines[#lines + 1] = merged[name].source
     end

@@ -15,6 +15,19 @@ function cases.empty_patch_preserves_source_and_frame(library)
   end
 end
 
+function cases.patch_delete_then_reinsert_changes_fallback_entry(library)
+  local runtime = lang.Runtime.new(library)
+  local frame = runtime:load('a = Stack([Text("A")])\nb = Stack([Text("B")])')
+  assert(frame.program.entry == "a")
+  frame = runtime:apply_patch('a = null\na = Stack([Text("New A")])')
+  assert(runtime.source == 'b = Stack([Text("B")])\na = Stack([Text("New A")])', runtime.source)
+  assert(frame.program.entry == "b" and frame.root.props.children[1].props.text == "B")
+
+  frame = runtime:apply_patch("root = Stack([a, b])\nroot = Stack([b])\nroot = Stack([a])")
+  assert(runtime.source == 'a = Stack([Text("New A")])\nroot = Stack([a])', runtime.source)
+  assert(frame.root.props.children[1].props.children[1].props.text == "New A")
+end
+
 function cases.patch_updates_only_pristine_defaults(library)
   local runtime = lang.Runtime.new(library, { state = { ["$restored"] = "persisted" } })
   runtime:load([[
