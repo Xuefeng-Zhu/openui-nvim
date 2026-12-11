@@ -242,6 +242,17 @@ function M.scan(source, unprefixed)
     end
   end
   local incomplete = #brackets > 0 or open_string
+  local last = current[#current]
+  local partial_state
+  if last and last.kind == "state" and last.stop == #source + 1 then
+    partial_state = last.value
+    for i = 1, #current - 1 do
+      if current[i].kind == "state" and current[i].value == partial_state then
+        partial_state = nil
+        break
+      end
+    end
+  end
   for i = #brackets, 1, -1 do
     current[#current + 1] =
       { kind = brackets[i], value = brackets[i], start = #source + 1, stop = #source + 1 }
@@ -251,6 +262,7 @@ function M.scan(source, unprefixed)
     tail = statement(current, source, #source + 1, unprefixed),
     consumed = consumed,
     incomplete = incomplete,
+    partial_state = partial_state,
   }
 end
 

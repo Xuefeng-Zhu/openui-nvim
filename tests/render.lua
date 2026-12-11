@@ -285,6 +285,56 @@ tail = TextContent("Tail", "small")
   view:close()
 end
 
+local function streaming_state_submission()
+  local before = [[
+root = Stack([title, send])
+send = Button("Send", @ToAssistant("Send"))
+$kept = "default"
+title = TextContent(]]
+  local name = "$dishes"
+  local after = ')\n$dishes = "Soup"\n'
+
+  local function submit(split)
+    local event
+    local runtime = lang.Runtime.new(nil, {
+      on_event = function(value)
+        event = value
+      end,
+    })
+    if split then
+      local parser = lang.StreamingParser.new()
+      runtime:load(parser:push(before .. name:sub(1, split)))
+      equal(runtime.state, { ["$kept"] = "default" })
+      runtime:set_state("$kept", "user edit")
+      runtime:load(parser:push(name:sub(split + 1) .. after))
+      runtime:load(parser:finish())
+    else
+      runtime:load(before .. name .. after)
+      runtime:set_state("$kept", "user edit")
+    end
+    local view = View.new(runtime)
+    equal(view.controls[1].label, "Send")
+    assert(view:focus_control(1))
+    key("<CR>")
+    view:close()
+    assert(event)
+    return { event = event, state = runtime.state }
+  end
+
+  local batch = submit()
+  equal(batch.event.formState, { ["$dishes"] = "Soup", ["$kept"] = "user edit" })
+  for split = 0, #name do
+    equal(submit(split), batch)
+  end
+
+  local parser = lang.StreamingParser.new()
+  local snapshot = parser:push('root = TextContent("$dish" + $dish')
+  equal(snapshot.state_names, {})
+  equal(parser:finish().state_names, { ["$dish"] = true })
+  parser = lang.StreamingParser.new()
+  equal(parser:push('root = TextContent($dish + $dish').state_names, { ["$dish"] = true })
+end
+
 local function pending_required_props()
   local runtime, parser = lang.Runtime.new(), lang.StreamingParser.new()
   local frame = runtime:load(parser:push([[
@@ -881,6 +931,7 @@ function M.run(root)
     { "theme in light and dark with terminal colors", themed_float },
     { "query and mutation lifecycle with keyboard retry", tools_in_float },
     { "panels and unknown components", panels_and_unknown },
+    { "streaming state submission", streaming_state_submission },
     { "choices, switches, slider and table edits", choices_and_table },
     {
       "source diagnostics and float count",
