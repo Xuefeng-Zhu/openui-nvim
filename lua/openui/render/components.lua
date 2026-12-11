@@ -561,7 +561,18 @@ paint = function(ctx, value)
     local custom = ctx.runtime.library.renderers
     local renderer, block = draw[value.type]
     if custom and custom[value.type] then
-      block = custom_block(custom[value.type], node_ctx, value)
+      local ok
+      ok, block = pcall(custom_block, custom[value.type], node_ctx, value)
+      if not ok then
+        ctx.errors[#ctx.errors + 1] = model.diagnostic(
+          "runtime",
+          "component-render-error",
+          tostring(block),
+          value.statement_id,
+          value.type
+        )
+        return {}
+      end
     elseif renderer then
       block = renderer(node_ctx, value, value.props)
     else
@@ -612,7 +623,9 @@ local function tool_status(ctx, program)
 end
 
 function M.draw(view, frame, width)
-  local ctx = { view = view, runtime = view.runtime, width = width, scope = "", occurrences = {} }
+  local errors = {}
+  local ctx =
+    { view = view, runtime = view.runtime, width = width, scope = "", occurrences = {}, errors = errors }
   local root = frame.root
   local body = root and paint(ctx, root) or {}
   if not root and not frame.program.final and not view.error then
@@ -622,16 +635,19 @@ function M.draw(view, frame, width)
   if view.error then
     reports[#reports + 1] = text(ctx, view.error, "OpenUIError")
   end
+  local function report(err)
+    reports[#reports + 1] = text(
+      ctx,
+      (err.statementId and (err.statementId .. " · ") or "") .. err.message,
+      err.code == "unknown-component" and "OpenUIMuted"
+        or err.severity == "warning" and "OpenUIWarning"
+        or "OpenUIError"
+    )
+  end
   if frame.program.final then
     for _, err in ipairs(frame.errors) do
-      if err.code ~= "render-error" then
-        reports[#reports + 1] = text(
-          ctx,
-          (err.statementId and (err.statementId .. " · ") or "") .. err.message,
-          err.code == "unknown-component" and "OpenUIMuted"
-            or err.severity == "warning" and "OpenUIWarning"
-            or "OpenUIError"
-        )
+      if err.code ~= "render-error" and err.code ~= "component-render-error" then
+        report(err)
       end
     end
     if #frame.program.unresolved > 0 then
@@ -639,10 +655,13 @@ function M.draw(view, frame, width)
         text(ctx, "Unresolved: " .. table.concat(frame.program.unresolved, ", "), "OpenUIMuted")
     end
   end
+  for _, err in ipairs(errors) do
+    report(err)
+  end
   return L.vertical(
     { body, L.vertical(reports), frame.program.final and tool_status(ctx, frame.program) or {} },
     1
-  )
+  ), errors
 end
 
 M.handlers = draw

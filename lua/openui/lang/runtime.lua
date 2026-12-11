@@ -66,6 +66,7 @@ function Runtime.new(library, options)
     field_errors = {},
     listeners = {},
     last_errors = json.array(),
+    render_errors = {},
     event_errors = {},
     epoch = 0,
     program = { order = {}, statements = {}, errors = {}, final = false },
@@ -157,6 +158,7 @@ function Runtime:load(input)
   end
   if self.program.final and not program.final then
     self.render_error = nil
+    self.render_errors = {}
     self:publish_errors(json.array())
   end
   self.epoch = self.epoch + 1
@@ -283,8 +285,8 @@ function Runtime:render()
   for _, err in ipairs(self.event_errors) do
     errors[#errors + 1] = err
   end
-  if self.render_error then
-    errors[#errors + 1] = self.render_error
+  for _, err in ipairs(self.render_errors) do
+    errors[#errors + 1] = err
   end
 
   local frame = {
@@ -310,34 +312,34 @@ function Runtime:render()
   return self.frame
 end
 
----Contain renderer errors and keep its last good view.
+---Keep the last good view on failure. A renderer can also return element diagnostics.
 function Runtime:render_view(renderer)
   if not self.frame then
     return nil
   end
-  local frame, last_error = self.frame, self.render_error
-  local ok, result = pcall(renderer, frame)
+  local frame = self.frame
+  local previous = self.render_errors
+  local ok, result, diagnostics = pcall(renderer, frame)
   if self.frame ~= frame then
     return self.last_view
   end
 
-  local render_error
+  self.render_error = nil
   if ok then
     self.last_view = result
+    diagnostics = diagnostics or {}
   else
-    render_error = model.diagnostic("runtime", "render-error", tostring(result))
+    self.render_error = model.diagnostic("runtime", "render-error", tostring(result))
+    diagnostics = { self.render_error }
   end
-  -- Keep the diagnostic on the frame until its contents change.
-  if not json.equal(last_error, render_error) then
-    self.render_error = render_error
+  if not json.equal(previous, diagnostics) then
+    self.render_errors = diagnostics
     local errors = json.array()
-    for _, err in ipairs(frame.errors) do
-      if err ~= last_error then
-        errors[#errors + 1] = err
-      end
+    for i = 1, #frame.errors - #previous do
+      errors[i] = frame.errors[i]
     end
-    if render_error then
-      errors[#errors + 1] = render_error
+    for _, err in ipairs(diagnostics) do
+      errors[#errors + 1] = err
     end
     self.frame = {
       program = frame.program,
