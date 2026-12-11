@@ -60,7 +60,6 @@ function Runtime.new(library, options)
     options = options,
     state = json.copy(options.state or {}),
     written = {},
-    initialized = {},
     defaults = {},
     forms = {},
     field_errors = {},
@@ -72,7 +71,7 @@ function Runtime.new(library, options)
     program = { order = {}, statements = {}, errors = {}, final = false },
   }, Runtime)
   for key in pairs(self.state) do
-    self.initialized[key] = true
+    self.written[key] = true
   end
   for scope, fields in pairs(options.form_state or {}) do
     self.forms[scope] = json.copy(fields)
@@ -187,11 +186,8 @@ function Runtime:load(input, source)
   -- An absent declaration retains its existing store entry across a patch.
   self.defaults = defaults
   for name, value in pairs(defaults) do
-    if not self.written[name] and not self.initialized[name] then
+    if not self.written[name] and (program.statements[name] or self.state[name] == nil) then
       self.state[name] = json.copy(value)
-    end
-    if program.final then
-      self.initialized[name] = true
     end
   end
   return self:update()

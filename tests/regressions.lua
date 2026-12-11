@@ -15,6 +15,30 @@ function cases.empty_patch_preserves_source_and_frame(library)
   end
 end
 
+function cases.patch_updates_only_pristine_defaults(library)
+  local runtime = lang.Runtime.new(library, { state = { ["$restored"] = "persisted" } })
+  runtime:load([[
+$untouched = "old"
+$typed = "old"
+$restored = "old"
+$reset = "old"
+root = Text($untouched + "|" + $typed + "|" + $restored + "|" + $reset)
+]])
+  runtime:set_state("$typed", "user input")
+  runtime:set_state("$reset", "discard me")
+  assert(runtime:reset_state("$reset").state["$reset"] == "old")
+  local frame = runtime:apply_patch([[
+$untouched = "new"
+$typed = "new"
+$restored = "new"
+$reset = "new"
+]])
+  assert(frame.root.props.text == "new|user input|persisted|new", frame.root.props.text)
+  assert(runtime:reset_state("$typed", "$restored").root.props.text == "new|new|new|new")
+  frame = runtime:apply_patch('$restored = "next"')
+  assert(frame.root.props.text == "new|new|next|new")
+end
+
 function cases.partial_frames_and_redefinitions(library)
   local stream = lang.StreamingParser.new(library)
   local runtime = lang.Runtime.new(library)
