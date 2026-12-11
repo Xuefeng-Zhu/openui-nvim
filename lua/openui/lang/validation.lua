@@ -36,6 +36,16 @@ local function url(value)
 end
 
 local validators = {
+  required = function(value)
+    if json.kind(value) == "object" then
+      for _, checked in pairs(value) do
+        if checked ~= false then
+          return
+        end
+      end
+      return "At least one option is required"
+    end
+  end,
   email = function(value)
     if type(value) ~= "string" or not regex.matches(value, [[^[^\s@]+@[^\s@]+\.[^\s@]+$]]) then
       return "Please enter a valid email"

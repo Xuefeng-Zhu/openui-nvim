@@ -336,6 +336,50 @@ help = Button("Help", @ToAssistant("Help"))
   assert(ok, err)
 end
 
+local function required_checkbox_group()
+  local events = {}
+  local runtime = lang.Runtime.new(nil, {
+    on_event = function(event)
+      events[#events + 1] = event
+    end,
+  })
+  runtime:load([[
+root = Form("choices", Buttons([submit]), [FormControl("Choices", group)])
+group = CheckBoxGroup("choices", [CheckBoxItem("A", "", "a")], {required: true})
+submit = Button("Submit", @ToAssistant("Submit"))
+]])
+  local view = View.new(runtime)
+  local ok, err = xpcall(function()
+    local function submit()
+      focus(view, "submit")
+      key("<CR>")
+    end
+    local function toggle()
+      for i, control in ipairs(view.controls) do
+        if control.key:match("/a#%d+$") then
+          assert(view:focus_control(i))
+          key("<CR>")
+          return
+        end
+      end
+      error("Checkbox A did not render")
+    end
+    submit()
+    equal(#events, 0)
+    assert(content(view):find("At least one option is required", 1, true))
+    toggle()
+    submit()
+    equal(#events, 1)
+    equal(events[1].formState.choices.choices.value, { a = true })
+    toggle()
+    submit()
+    equal(#events, 1)
+    assert(content(view):find("At least one option is required", 1, true))
+  end, debug.traceback)
+  view:close()
+  assert(ok, err)
+end
+
 local function all_validation_rules()
   local events = {}
   local runtime = lang.Runtime.new(nil, {
@@ -1668,6 +1712,7 @@ function M.run(root)
     { "pending required props omit the component", pending_required_props },
     { "stable regions across streaming and edits", stable_regions },
     { "selected tab survives an earlier late reference", streaming_tab_selection },
+    { "required checkbox group needs a selection", required_checkbox_group },
     { "all nine validation rules block native submission", all_validation_rules },
     { "keyboard focus and plain-text description without true color", accessibility },
     { "theme in light and dark with terminal colors", themed_float },
