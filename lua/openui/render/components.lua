@@ -601,8 +601,8 @@ end
 local function display_only(block)
   local copy = vim.deepcopy(block)
   local function strip(rows)
-    for _, row in ipairs(rows) do
-      for _, piece in ipairs(row) do
+    for _, line in ipairs(rows) do
+      for _, piece in ipairs(line) do
         piece.control = nil
       end
     end
