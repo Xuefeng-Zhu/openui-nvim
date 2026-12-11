@@ -150,7 +150,7 @@ function Session:apply_patch(patch)
     "An OpenUI view must finish streaming before applying a patch"
   )
   local frame = self.runtime:apply_patch(patch)
-  self.source = self.runtime.source
+  self.source = self.runtime.source or self.source
   local latest = self.messages[#self.messages]
   if latest and latest.role == "assistant" then
     latest.content = self.source

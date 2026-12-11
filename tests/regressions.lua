@@ -3,6 +3,18 @@ local json = require("openui.lang.json")
 
 local cases = {}
 
+function cases.empty_patch_preserves_source_and_frame(library)
+  local source = '  # Keep this comment\r\nroot = Text("Original")\r\nspare = 42\r\n\r\n'
+  local runtime = lang.Runtime.new(library)
+  local frame = runtime:load(source)
+  local epoch = runtime.epoch
+  for _, patch in ipairs({ "", "There are no changes to make.", "# All done\n", "root = Text(" }) do
+    assert(lang.merge(source, patch, library) == source)
+    assert(runtime:apply_patch(patch) == frame)
+    assert(runtime.source == source and runtime.epoch == epoch)
+  end
+end
+
 function cases.partial_frames_and_redefinitions(library)
   local stream = lang.StreamingParser.new(library)
   local runtime = lang.Runtime.new(library)

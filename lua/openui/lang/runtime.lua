@@ -203,7 +203,11 @@ function Runtime:apply_patch(patch)
     end
     source = table.concat(parts, "\n")
   end
-  return self:load(editing.merge(source, patch, self.library))
+  local merged = editing.merge(source, patch, self.library)
+  if merged == source then
+    return self.frame
+  end
+  return self:load(merged)
 end
 
 ---Enable tool execution. Finalized programs run queries on start and later state changes.

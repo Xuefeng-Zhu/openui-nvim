@@ -20,12 +20,17 @@ function M.merge(current, patch, library)
     end
     return result.completed
   end
-  local merged, order, replacements, patch_order = {}, {}, {}, {}
+  local changes = statements(patch, true)
+  if #changes == 0 then
+    return current
+  end
+  local replacements, patch_order = {}, {}
+  for _, stmt in ipairs(changes) do
+    refs.put(replacements, patch_order, stmt)
+  end
+  local merged, order = {}, {}
   for _, stmt in ipairs(statements(current)) do
     refs.put(merged, order, stmt)
-  end
-  for _, stmt in ipairs(statements(patch, true)) do
-    refs.put(replacements, patch_order, stmt)
   end
   for _, name in ipairs(patch_order) do
     local stmt = replacements[name]
