@@ -19,6 +19,7 @@ Session.__index = Session
 ---@field theme? table OpenUI highlight overrides with optional light and dark tables.
 ---@field window? OpenUIViewOptions
 ---@field runtime? OpenUIRuntimeOptions
+---@field edit_mode? boolean Request patches for follow-up turns once a UI is visible.
 ---@field on_to_assistant? fun(event: table, session: OpenUISession) Override the next chat turn.
 ---@field on_action? fun(event: table, session: OpenUISession) Observe dispatched events.
 
@@ -172,11 +173,41 @@ function M.patch(path)
   return current:apply_patch(patch)
 end
 
-function Session:_begin(title)
-  local active = { parser = lang.StreamingParser.new(self.runtime.library), pending = {} }
+function Session:_can_edit()
+  return self.opts.edit_mode
+    and self.source ~= nil
+    and self.runtime.program.final
+    and self.runtime.frame.root ~= nil
+end
+
+function Session:system_prompt()
+  local names = Tools.available(self.runtime.tools.provider)
+  return llm.system_prompt(self.runtime.library, names, self:_can_edit())
+end
+
+function Session:cancel_edit()
+  if not self.active or not self.active.edit then
+    return false
+  end
+  self:_cancel()
+  self.view:set_status(self.base)
+  self.view:refresh()
+  return true
+end
+
+function M.cancel_edit()
+  local current = M.current()
+  return current and current:cancel_edit()
+end
+
+function Session:_begin(title, edit)
+  local active = { pending = {}, edit = edit }
   self.active = active
   self.view:set_status(title)
-  self.runtime:load(active.parser:push(""))
+  if not edit then
+    active.parser = lang.StreamingParser.new(self.runtime.library)
+    self.runtime:load(active.parser:push(""))
+  end
   return active
 end
 
@@ -197,7 +228,7 @@ function Session:_chunk(active, text)
     return
   end
   active.pending[#active.pending + 1] = text
-  if not active.cancel_flush then
+  if not active.edit and not active.cancel_flush then
     -- Coalesce a burst of SSE events before evaluating and scheduling a paint.
     active.cancel_flush = after(16, function()
       self:_flush(active)
@@ -209,14 +240,23 @@ function Session:_finish(active, title, err)
   if self.active ~= active then
     return false
   end
-  self:_flush(active)
-  if self.active ~= active then
-    return false
+  if not active.edit then
+    self:_flush(active)
+    if self.active ~= active then
+      return false
+    end
   end
   self.active = nil
-  local parser = active.parser
-  self.source = source_text.content(parser.source, true)
-  self.runtime:load(parser:finish())
+  if active.edit then
+    if not err then
+      self.runtime:apply_patch(table.concat(active.pending))
+      self.source = self.runtime.source or self.source
+    end
+  else
+    local parser = active.parser
+    self.source = source_text.content(parser.source, true)
+    self.runtime:load(parser:finish(), self.source)
+  end
   self.view:set_status(title, err)
   self.view:refresh()
   return true
@@ -230,8 +270,7 @@ function Session:ask(content)
   if #self.messages == 0 and self.source and self.source ~= "" then
     self.messages[1] = { role = "assistant", content = self.source }
   end
-  local names = Tools.available(self.runtime.tools.provider)
-  local messages = { { role = "system", content = llm.system_prompt(self.runtime.library, names) } }
+  local messages = { { role = "system", content = self:system_prompt() } }
   vim.list_extend(messages, self.messages)
   local errors = self.runtime.program.final and self.runtime.frame.errors or {}
   if #errors > 0 then
@@ -239,7 +278,8 @@ function Session:ask(content)
   end
   local user = { role = "user", content = content }
   messages[#messages + 1] = user
-  local active = self:_begin(self.base .. " · Streaming")
+  local edit = self:_can_edit()
+  local active = self:_begin(self.base .. (edit and " · Editing" or " · Streaming"), edit)
   local ok, cancel = pcall(llm.stream, self.opts, messages, function(chunk)
     self:_chunk(active, chunk)
   end, function(err)

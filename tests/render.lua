@@ -1011,6 +1011,100 @@ local function sse()
   equal(output, { "first\nsecond", "[DONE]" })
 end
 
+local function chat_edits()
+  local stream, input = llm.stream, vim.ui.input
+  local requests, reads, session = {}, 0, nil
+  llm.stream = function(_, messages, chunk, done)
+    local request = { prompt = messages[1].content, chunk = chunk, done = done }
+    requests[#requests + 1] = request
+    return function()
+      request.cancelled = true
+    end
+  end
+  vim.ui.input = function(_, done)
+    done("Entered name")
+  end
+  local ok, err = xpcall(function()
+    session = chat.open("Show the form", {
+      edit_mode = true,
+      runtime = {
+        tools = {
+          read = function()
+            reads = reads + 1
+            return { text = "Retained result" }
+          end,
+        },
+      },
+    })
+    assert(requests[1].prompt:find("Each response is a complete program", 1, true))
+    requests[1].chunk([[
+root = Stack([heading, form, TextContent(data.text)])
+heading = TextContent("Original heading")
+form = Form("contact", Buttons([]), [FormControl("Name", name)])
+name = Input("name")
+data = Query("read", {}, {text: "Waiting"})
+]])
+    requests[1].done()
+    local view = session.view
+    focus(view, "name")
+    key("<CR>")
+    local function check_previous()
+      assert(content(view):find("Retained result", 1, true))
+      assert(content(view):find("Entered name", 1, true))
+      equal(reads, 1)
+    end
+    local original = session.source
+    local window = view.win
+    assert(session:ask("Change the heading"))
+    local failed = requests[2]
+    assert(failed.prompt:find("Return only a patch", 1, true))
+    failed.chunk('heading = TextContent("Failed edit")')
+    local elapsed = false
+    vim.defer_fn(function()
+      elapsed = true
+    end, 60)
+    assert(vim.wait(1000, function()
+      return elapsed
+    end))
+    assert(view.title:find("Editing", 1, true))
+    check_previous()
+    assert(content(view):find("Original heading", 1, true))
+    failed.done("Provider failed")
+    check_previous()
+    equal(session.source, original)
+    assert(content(view):find("Provider failed", 1, true))
+    assert(not content(view):find("Failed edit", 1, true))
+
+    assert(session:ask("Try again"))
+    local cancelled = requests[3]
+    cancelled.chunk('heading = TextContent("Cancelled edit")')
+    vim.cmd.OpenUICancel()
+    assert(cancelled.cancelled and not session.active)
+    cancelled.done()
+    check_previous()
+    equal(session.source, original)
+    equal(#session.messages, 2)
+
+    assert(session:ask("Change only the heading"))
+    local success = requests[4]
+    success.chunk('```openui\nheading = TextContent("Updated')
+    success.chunk(' heading")\n```')
+    assert(content(view):find("Original heading", 1, true))
+    success.done()
+    check_previous()
+    assert(content(view):find("Updated heading", 1, true))
+    equal(view.win, window)
+    equal(#session.messages, 4)
+    equal(session.messages[4].content, session.source)
+    assert(session.source:find("root = Stack", 1, true))
+  end, debug.traceback)
+  llm.stream, vim.ui.input = stream, input
+  if session then
+    session:close()
+  end
+  assert(ok, err)
+end
+
 local function coalesced_burst()
   local system = vim.system
   local stdout, finish, session
@@ -1147,6 +1241,7 @@ function M.run(root)
     },
     { "follow-up and URLs", conversation },
     { "tool-enabled chat prompt", tool_prompt },
+    { "completed chat edits, transport failure and cancellation", chat_edits },
     { "SSE decoding", sse },
     { "512-child SSE burst and intermediate paint", coalesced_burst },
   }

@@ -43,10 +43,11 @@ end
 
 function M.system_prompt()
   local current = require("openui.chat").current()
-  local library = current and current.runtime.library or M.library()
-  local provider = current and current.runtime.tools.provider or (config.runtime or {}).tools
-  local names = require("openui.lang.tools").available(provider)
-  return require("openui.prompt").generate(library, names)
+  if current then
+    return current:system_prompt()
+  end
+  local names = require("openui.lang.tools").available((config.runtime or {}).tools)
+  return require("openui.prompt").generate(M.library(), names)
 end
 
 function M.prompt()
@@ -59,6 +60,10 @@ end
 
 function M.patch(path)
   return require("openui.chat").patch(path)
+end
+
+function M.cancel_edit()
+  return require("openui.chat").cancel_edit()
 end
 
 function M.config()

@@ -53,6 +53,10 @@ Commands                                                  *openui-commands*
     Fields keep their entered values. In a file preview, your next source
     buffer edit reloads the program from that buffer.
 
+:OpenUICancel                                                *:OpenUICancel*
+    Run in an OpenUI float to cancel a pending chat edit and keep the
+    current view.
+
 :OpenUIPrompt                                                *:OpenUIPrompt*
     Open a read-only split with the system prompt for the active library.
     Inside an OpenUI float, it uses that session's library. Elsewhere it
@@ -121,6 +125,10 @@ and then NEBIUS_API_KEY. A key can be omitted for a server that accepts
 unauthenticated requests. Set base_url to the API prefix before
 /chat/completions. timeout is the curl timeout in seconds (90 by default).
 max_tokens sets the optional output token limit.
+
+Set edit_mode = true to request a patch on follow-up turns once the session
+has a completed UI. The session keeps its current view during the request
+and applies the patch when the response completes successfully.
 
 The window table accepts border, title, max_width, max_height, and throttle_ms.
 The default maximum height is 75 percent of the editor height. The renderer

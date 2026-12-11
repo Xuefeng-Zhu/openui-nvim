@@ -39,6 +39,10 @@ vim.api.nvim_create_user_command("OpenUIPatch", function(cmd)
   run("patch", cmd.fargs[1])
 end, { nargs = 1, complete = "file", desc = "Apply a completed patch to the current OpenUI float" })
 
+vim.api.nvim_create_user_command("OpenUICancel", function()
+  run("cancel_edit")
+end, { desc = "Cancel a pending OpenUI chat edit" })
+
 vim.api.nvim_create_user_command("OpenUIPrompt", function()
   run("prompt")
 end, { desc = "View the active OpenUI system prompt" })

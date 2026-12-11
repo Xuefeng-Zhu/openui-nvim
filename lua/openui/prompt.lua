@@ -63,17 +63,21 @@ end
 
 ---@param library? OpenUILibrarySpec
 ---@param tool_names? string[]
+---@param edit? boolean
 ---@return string
-function M.generate(library, tool_names)
+function M.generate(library, tool_names, edit)
   library = library or Library.default()
   local spec = library.spec
   local lines = {
-    "Respond using OpenUI Lang 1.0. Return only the OpenUI program.",
+    edit and "Respond using OpenUI Lang 1.0. Return only a patch for the previous program."
+      or "Respond using OpenUI Lang 1.0. Return only the OpenUI program.",
     "",
     "## Syntax",
-    "Write one identifier = expression statement per line. Define root first as a component"
-      .. (library.root and (" (usually " .. library.root .. ")") or "")
-      .. ".",
+    edit
+        and "Write one identifier = expression statement per line. Include only statements to add, replace or delete."
+      or "Write one identifier = expression statement per line. Define root first as a component"
+        .. (library.root and (" (usually " .. library.root .. ")") or "")
+        .. ".",
     "Pass component arguments positionally. Omit trailing optional arguments and pass null to skip an intermediate one.",
     "Use double-quoted strings, numbers, booleans, null, arrays, objects and references. Dot access on an array plucks a field.",
     "Expressions support arithmetic, comparisons, &&, ||, ! and condition ? yes : no.",
@@ -162,7 +166,9 @@ function M.generate(library, tool_names)
     "Write the main layout first using forward references. Define the references in visual order.",
     "Give forms, controls, table columns and chart series separate statements.",
     "Every reference must resolve. Every UI statement must be reachable from root.",
-    "Each response is a complete program. Keep identifiers stable when updating an existing UI.",
+    edit
+        and "Reuse existing identifiers. Omit unchanged statements. Use name = null to delete a statement."
+      or "Each response is a complete program. Keep identifiers stable when updating an existing UI.",
   })
   if library.components.Form then
     lines[#lines + 1] = "The renderer shows validation errors below form fields."

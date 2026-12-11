@@ -92,6 +92,7 @@ require("openui").setup({
   api_key_env = nil,      -- OPENUI_API_KEY, then NEBIUS_API_KEY
   timeout = 90,           -- curl timeout in seconds
   max_tokens = nil,       -- Provider default output limit
+  edit_mode = false,      -- Request patches on follow-up turns
   window = {
     title = "OpenUI",
     border = "rounded",
@@ -114,6 +115,8 @@ require("openui").setup({
 ### Live chat
 
 Set `base_url` to the API prefix. OpenUI appends `/chat/completions` and reads server-sent text deltas. Set `model` to a model ID served by that endpoint. An explicit `api_key` takes precedence over `api_key_env`, which selects one environment variable. With both unset, OpenUI uses `OPENUI_API_KEY` and falls back to `NEBIUS_API_KEY`. Set `api_key = ""` to omit the bearer header for a local server.
+
+Set `edit_mode = true` to request a patch once a session is showing a completed program. The existing float and form remain usable while the patch streams. The session applies it after a successful response. Run `:OpenUICancel` from the float to cancel a pending edit.
 
 | Endpoint | `base_url` | Example `model` | Key settings |
 | --- | --- | --- | --- |
@@ -146,6 +149,7 @@ Buttons with `@ToAssistant` continue the chat in the same float, with its conver
 | `:OpenUIFile [path]` | Preview a file or the current buffer and redraw on edits. Parser diagnostics appear on the source buffer. |
 | `:OpenUIReplay {file} [ms]` | Replay a JSON stream using recorded timings or a fixed interval. |
 | `:OpenUIPatch {file}` | Merge a completed patch into the current float, preserving entered values and unchanged query results. |
+| `:OpenUICancel` | Cancel a pending chat edit and keep the current view. |
 | `:OpenUIPrompt` | Inspect the generated system prompt for the current session or configured library. |
 | `:OpenUIDescribe` | From a float, open a plain-text split with the controls in keyboard order, focus, and rendered content. |
 | `:checkhealth openui` | Inspect editor, library, and chat readiness. |

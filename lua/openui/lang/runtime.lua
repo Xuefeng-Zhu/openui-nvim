@@ -147,14 +147,15 @@ end
 
 ---Replace the program or load a streaming snapshot, keeping user-entered state.
 ---@param input string|OpenUIProgram
+---@param source? string Original text for a finalized snapshot that will be patched later.
 ---@return OpenUIFrame
-function Runtime:load(input)
+function Runtime:load(input, source)
   local program = input
   if type(input) == "string" then
     self.source = input
     program = Parser.parse(input, self.library)
   else
-    self.source = nil
+    self.source = source
   end
   if self.program.final and not program.final then
     self.render_error = nil
