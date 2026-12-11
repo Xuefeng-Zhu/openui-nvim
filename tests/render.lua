@@ -276,6 +276,66 @@ send = Button("Send", @ToAssistant("Send"))
   assert(view.closed)
 end
 
+local function validation_gates_primary_submissions()
+  local events, mutations = {}, 0
+  local runtime = lang.Runtime.new(nil, {
+    on_event = function(event)
+      events[#events + 1] = event
+    end,
+    tools = {
+      save = function()
+        mutations = mutations + 1
+        return {}
+      end,
+    },
+  })
+  runtime:load([[
+$changed = false
+root = Stack([form, Input("page", "", "text", {required: true}, ""), help])
+form = Form("contact", Buttons([send, cancel, set, reset, save]), [FormControl("Name", name)])
+name = Input("name", "", "text", {required: true}, "")
+send = Button("Send", @ToAssistant("Send"))
+cancel = Button("Cancel", Action([@Set($changed, true), @ToAssistant("Cancel")]), "secondary")
+set = Button("Set", @Set($changed, true))
+reset = Button("Reset", @Reset($changed))
+save = Button("Save", @Run(write))
+write = Mutation("save", {})
+help = Button("Help", @ToAssistant("Help"))
+]])
+  runtime:start()
+  local view = View.new(runtime)
+  local ok, err = xpcall(function()
+    local function click(id)
+      focus(view, id)
+      key("<CR>")
+    end
+    click("send")
+    click("save")
+    equal(#events, 0)
+    equal(mutations, 0)
+    assert(content(view):find("This field is required", 1, true))
+    click("cancel")
+    equal(events[1].humanFriendlyMessage, "Cancel")
+    equal(events[1].formState.contact.name.value, "")
+    equal(runtime.state["$changed"], true)
+    click("reset")
+    equal(runtime.state["$changed"], false)
+    click("set")
+    equal(runtime.state["$changed"], true)
+    click("help")
+    equal(events[2].humanFriendlyMessage, "Help")
+    equal(events[2].formState.page.value, "")
+    lang.interactions.write(runtime, "name", "Alex")
+    click("send")
+    click("save")
+    equal(events[3].formState.contact.name.value, "Alex")
+    equal(mutations, 1)
+  end, debug.traceback)
+  view:close()
+  runtime:close()
+  assert(ok, err)
+end
+
 local function all_validation_rules()
   local events = {}
   local runtime = lang.Runtime.new(nil, {
@@ -1603,6 +1663,7 @@ function M.run(root)
       end,
     },
     { "validation and keyboard focus", validation },
+    { "validation gates primary submissions", validation_gates_primary_submissions },
     { "streaming diff and cursor", streaming },
     { "pending required props omit the component", pending_required_props },
     { "stable regions across streaming and edits", stable_regions },

@@ -479,10 +479,6 @@ function Runtime:dispatch(action, form, controls, done)
   then
     return finish(false)
   end
-  if #controls > 0 and not self:validate_form(controls, form) then
-    self:render()
-    return finish(false)
-  end
   if #self.event_errors > 0 then
     self.event_errors = {}
     self:render()

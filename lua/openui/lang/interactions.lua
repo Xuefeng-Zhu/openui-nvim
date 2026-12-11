@@ -108,6 +108,23 @@ function M.write(runtime, id, value)
   return runtime:write_field(M.field(element), value, form)
 end
 
+local function submits_form(runtime, element, action)
+  local variant = element.props.variant
+  if element.type ~= "Button" or (variant and variant ~= "primary") then
+    return false
+  end
+  if model.is(action, "action") then
+    for _, step in ipairs(action.steps) do
+      local target = step.name == "Run" and runtime.program.statements[step.args[1]]
+      if step.name == "ToAssistant" or step.params or (target and target.kind == "mutation") then
+        return true
+      end
+    end
+    return false
+  end
+  return type(action) == "table" and action.type == "continue_conversation"
+end
+
 ---Activate the exact element and scope retained by a native button callback.
 function M.activate(runtime, element, form, done)
   local action = element.props.action or element.props.share
@@ -117,7 +134,21 @@ function M.activate(runtime, element, form, done)
       action = model.action("ToAssistant", { values.string(label) })
     end
   end
-  return runtime:dispatch(action, form, M.fields(runtime.frame.root, form), done)
+  local fields = M.fields(runtime.frame.root, form)
+  if
+    runtime.program.final
+    and form
+    and #fields > 0
+    and submits_form(runtime, element, action)
+    and not runtime:validate_form(fields, form)
+  then
+    runtime:render()
+    if done then
+      done(false)
+    end
+    return false
+  end
+  return runtime:dispatch(action, form, fields, done)
 end
 
 function M.click(runtime, id, done)
