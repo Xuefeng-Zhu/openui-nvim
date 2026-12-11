@@ -223,6 +223,33 @@ function cases.validation_and_bundled_library()
   assert(lang.validate_field("https://[::1]:8080/a", { url = true }) == nil)
 end
 
+function cases.builtin_field_paths_and_validation_edges(library)
+  local runtime = lang.Runtime.new(library)
+  local frame = runtime:load([[
+root = Text("matches " + @Count(@Filter(rows, "items.x", "contains", "a")) +
+  ", index " + @Count(@Filter(rows, "items.0.x", "contains", "a")) +
+  ", pluck " + rows[0].items.x[0] +
+  ", sort " + @First(@Sort(rows, "items.x")).id +
+  ", empty " + @Count(@Filter(rows, "items..x", "contains", "a")) +
+  ", latin " + @First(@Sort(["z", "æ"], "")))
+rows = [{id: "first", items: [{x: "z"}]}, {id: "second", items: [{x: "a"}]}]
+]])
+  assert(#frame.errors == 0, json.encode(frame.errors))
+  assert(frame.root.props.text == "matches 0, index 1, pluck z, sort first, empty 0, latin æ")
+
+  for _, char in ipairs({ "\u{a0}", "\u{2003}", "\u{2028}", "\u{202f}", "\u{feff}" }) do
+    assert(lang.validate_field("user@" .. char .. "example.com", { email = true }))
+    assert(lang.validate_field(char, { pattern = [[^\s$]] }) == nil)
+    assert(lang.validate_field(char, { pattern = [[^\S$]] }))
+  end
+  assert(lang.validate_field("tést@example.com", { email = true }) == nil)
+  assert(lang.validate_field("https://example.com:65535/", { url = true }) == nil)
+  assert(lang.validate_field("https://[::1]:65535/", { url = true }) == nil)
+  assert(lang.validate_field("https://example.com:65536/", { url = true }))
+  assert(lang.validate_field("https://[::1]:99999/", { url = true }))
+  assert(lang.validate_field("https://[::1]8080/", { url = true }))
+end
+
 local M = {}
 function M.run(root)
   local suite = { name = "Language regressions", passed = 0, total = 0 }

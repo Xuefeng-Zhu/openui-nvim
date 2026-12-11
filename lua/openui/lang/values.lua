@@ -27,6 +27,10 @@ for code = 0x2000, 0x200A do
   spaces[json.utf8(code)] = true
 end
 
+function M.is_space(char)
+  return spaces[char] == true
+end
+
 function M.trim(text, keep_right)
   local first, last
   for start, char, stop in text:gmatch("()([%z\1-\127\192-\255][\128-\191]*)()") do
@@ -258,9 +262,6 @@ end
 local query_keys = { __openui_loading = true, __openui_refetching = true, __openui_errors = true }
 
 local function property(value, key)
-  if query_keys[key] then
-    return NULL
-  end
   local kind = json.kind(value)
   if
     kind == "object"
@@ -311,7 +312,7 @@ local function property(value, key)
 end
 
 function M.access(value, key, member)
-  if key == nil or key == NULL then
+  if key == nil or key == NULL or query_keys[key] then
     return NULL
   end
   if json.is_array(value) then
@@ -330,12 +331,11 @@ function M.access(value, key, member)
 end
 
 function M.field(value, field)
-  for key in field:gmatch("[^.]+") do
-    if json.is_array(value) and key:match("^%d+$") then
-      value = M.access(value, tonumber(key), false)
-    else
-      value = M.access(value, key, true)
-    end
+  if field == "" then
+    return value
+  end
+  for key in (field .. "."):gmatch("(.-)%.") do
+    value = property(value, key)
   end
   return value
 end

@@ -34,6 +34,10 @@ for base, forms in pairs({
   end
 end
 
+latin["æ"], latin["Æ"] = { "ae", 1, 0 }, { "ae", 1, 1 }
+latin["œ"], latin["Œ"] = { "oe", 1, 0 }, { "oe", 1, 1 }
+latin["ß"], latin["ẞ"] = { "ss", 1, 0 }, { "ss", 1, 1 }
+
 local function weights(text)
   local primary, accents, cases = {}, {}, {}
   for char in text:gmatch("[%z\1-\127\192-\255][\128-\191]*") do

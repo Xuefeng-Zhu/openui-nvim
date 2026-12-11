@@ -22,15 +22,22 @@ local function url(value)
     return false
   end
   authority = authority:match(".*@(.*)$") or authority
+  local host, port
   if authority:sub(1, 1) == "[" then
-    return authority:match("^%[[%w:%.%%%-]+%]:?%d*$") ~= nil and authority:find(":", 1, true) ~= nil
+    host, port = authority:match("^(%[[%w:%.%%%-]+%])(:?%d*)$")
+    if not host or not host:find(":", 1, true) then
+      return false
+    end
+  else
+    host, port = authority:match("^([^:%[%]]+)(:?%d*)$")
   end
-  return authority:match("^[^:%[%]]+:?%d*$") ~= nil
+  return host ~= nil
+    and (port == "" or (port:sub(1, 1) == ":" and (tonumber(port:sub(2)) or 0) <= 65535))
 end
 
 local validators = {
   email = function(value)
-    if type(value) ~= "string" or not value:match("^[^%s@]+@[^%s@]+%.[^%s@]+$") then
+    if type(value) ~= "string" or not regex.matches(value, [[^[^\s@]+@[^\s@]+\.[^\s@]+$]]) then
       return "Please enter a valid email"
     end
   end,

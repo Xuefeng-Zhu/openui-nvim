@@ -2,6 +2,7 @@
 ---alternation and quantifiers. The matcher tracks positions, avoiding backtracking
 ---over the same text for ambiguous repetitions such as (a|aa)*.
 local json = require("openui.lang.json")
+local is_space = require("openui.lang.values").is_space
 local M = {}
 
 local function characters(text)
@@ -12,7 +13,15 @@ local function characters(text)
   return result
 end
 
-local classes = { d = "^%d$", w = "^[A-Za-z0-9_]$", s = "^%s$" }
+local classes = {
+  d = function(char)
+    return char:match("^%d$") ~= nil
+  end,
+  w = function(char)
+    return char:match("^[A-Za-z0-9_]$") ~= nil
+  end,
+  s = is_space,
+}
 local escapes = { n = "\n", r = "\r", t = "\t", f = "\f", v = "\v" }
 
 local function parse(pattern)
@@ -32,7 +41,7 @@ local function parse(pattern)
     local lower = escape:lower()
     if classes[lower] then
       return function(c)
-        return (c:match(classes[lower]) ~= nil) == (escape == lower)
+        return classes[lower](c) == (escape == lower)
       end
     end
     if escape == "x" or escape == "u" then
