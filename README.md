@@ -232,8 +232,8 @@ The language core implements all 14 built-in functions, all five built-in action
 | Level 1 program fixtures | 59 / 59 |
 | Level 2 headless interaction fixtures | 12 / 12 |
 | Streaming fixtures across 410 chunkings | 4 / 4 |
-| Language regressions | 9 / 9 |
-| Neovim renderer and streaming, including all three bundled `.openui` files | 22 / 22 |
+| Language regressions | 17 / 17 |
+| Neovim renderer and streaming, including all three bundled `.openui` files | 37 / 37 |
 | Upstream fixture inventory and byte comparison | 144 / 144 |
 | Standalone LuaJIT core | 1 / 1 |
 

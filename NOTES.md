@@ -42,8 +42,8 @@ form response, writes an input, and dispatches its button action.
 | OpenUI Lang 1.0 level 1 programs | 59 / 59 |
 | OpenUI Lang 1.0 level 2 headless interactions | 12 / 12 |
 | Streaming fixtures | 4 / 4 |
-| Language regressions | 9 / 9 |
-| Neovim renderer and streaming | 22 / 22 |
+| Language regressions | 17 / 17 |
+| Neovim renderer and streaming | 37 / 37 |
 | Upstream fixture file inventory and bytes | 144 / 144 |
 | Standalone LuaJIT core | 1 / 1 |
 
