@@ -24,17 +24,34 @@ function Tools.new(runtime, provider, schedule)
   }, Tools)
 end
 
-local function cancel(work)
-  local request, timer = work.request, work.timer
-  work.request, work.timer = nil, nil
-  if request and request.cancel then
-    pcall(request.cancel)
-  end
+local function stop_timer(work)
+  local timer = work.timer
+  work.timer = nil
   if timer and timer.cancel then
     pcall(timer.cancel)
   end
+end
+
+local function cancel(work)
+  local request = work.request
+  work.request = nil
+  if request and request.cancel then
+    pcall(request.cancel)
+  end
   if request and request.done then
     request.done(false)
+  end
+end
+
+local function detach_query(name, query)
+  stop_timer(query)
+  local fetch = query.fetch
+  query.fetch = nil
+  if fetch then
+    fetch.queries[name] = nil
+    if not next(fetch.queries) then
+      cancel(fetch)
+    end
   end
 end
 
@@ -62,8 +79,8 @@ function Tools:load(program)
   self.program, self.queries, self.mutations, self.forced = program, queries, mutations, {}
   for name, work in pairs(old_queries) do
     if not program.final or queries[name] ~= work then
-      cancel(work)
-      work.inputs, work.error, work.invocation_errors = nil, nil, nil
+      detach_query(name, work)
+      work.error, work.invocation_errors = nil, nil
     end
   end
   for name, work in pairs(old_mutations) do
@@ -75,9 +92,8 @@ end
 
 function Tools:close()
   self.enabled = false
-  for _, work in pairs(self.queries) do
-    cancel(work)
-    work.inputs = nil
+  for name, query in pairs(self.queries) do
+    detach_query(name, query)
   end
   for _, work in pairs(self.mutations) do
     cancel(work)
@@ -106,9 +122,10 @@ function Tools:status(name)
   if not work then
     return nil
   end
+  local pending = work.fetch and work.fetch.request ~= nil
   return {
-    __openui_loading = work.request ~= nil and work.result == nil,
-    __openui_refetching = work.request ~= nil and work.result ~= nil,
+    __openui_loading = pending == true and work.result == nil,
+    __openui_refetching = pending == true and work.result ~= nil,
     __openui_errors = json.array(work.error and { work.error } or {}),
   }
 end
@@ -117,7 +134,7 @@ end
 function Tools:lifecycle(name)
   local work = self.queries[name]
   if work then
-    if work.request then
+    if work.fetch and work.fetch.request then
       return "loading"
     end
     if work.error then
@@ -224,42 +241,97 @@ function Tools:call(kind, name, tool, args, done)
   end
 end
 
-function Tools:fetch(name, query, tool, args)
+local function read_fetch(name, query, fetch)
+  query.error = nil
+  if fetch.error then
+    query.error = json.copy(fetch.error)
+    query.error.statementId = name
+  end
+  if fetch.result ~= nil then
+    query.result = fetch.result
+  end
+end
+
+function Tools:refresh_timer(name, query)
+  local expr = query.expr.args[4]
+  if not self.schedule or not expr then
+    return
+  end
+  local evaluator = self.runtime:evaluator()
+  local interval = values.number(evaluator:value(expr, Evaluator.context(name)))
+  if interval > 0 and interval < math.huge then
+    local timer = {}
+    query.timer = timer
+    timer.cancel = self.schedule(interval, function()
+      if query.timer == timer and self.queries[name] == query then
+        query.timer = nil
+        self:refresh(name)
+        self.runtime:render()
+      end
+    end)
+  end
+end
+
+function Tools:fetch(name, fetch)
   local request = {}
-  query.request = request
-  local stop = self:call("query", name, tool, args, function(data, err)
-    if query.request ~= request or self.queries[name] ~= query then
+  fetch.request = request
+  for _, query in pairs(fetch.queries) do
+    stop_timer(query)
+  end
+  local inputs = fetch.inputs
+  local stop = self:call("query", name, inputs.tool, inputs.args, function(data, err)
+    if fetch.request ~= request then
       return
     end
-    query.request, query.error = nil, err
+    fetch.request, fetch.error = nil, err
     if not err then
-      query.result = data
+      fetch.result = data
     end
-    if self.schedule and query.expr.args[4] then
-      local evaluator = self.runtime:evaluator()
-      local interval = values.number(evaluator:value(query.expr.args[4], Evaluator.context(name)))
-      if interval > 0 and interval < math.huge then
-        local timer = {}
-        query.timer = timer
-        timer.cancel = self.schedule(interval, function()
-          if query.timer == timer and self.queries[name] == query then
-            query.timer = nil
-            self:refresh(name)
-            self.runtime:render()
-          end
-        end)
+    for listener, query in pairs(fetch.queries) do
+      read_fetch(listener, query, fetch)
+    end
+    for listener, query in pairs(fetch.queries) do
+      self:refresh_timer(listener, query)
+    end
+    local refetch
+    for listener in pairs(request.refetch or {}) do
+      if fetch.queries[listener] then
+        refetch = listener
+        break
       end
     end
     if self.refreshing then
+      if refetch then
+        self.forced[refetch] = true
+      end
       self.refresh_again = true
     else
-      self:refresh()
+      self:refresh(refetch)
       self.runtime:render()
     end
   end)
-  if query.request == request then
+  if fetch.request == request then
     request.cancel = stop
   end
+end
+
+function Tools:attach_query(name, query, inputs)
+  detach_query(name, query)
+  local shared
+  for _, other in pairs(self.queries) do
+    local fetch = other.fetch
+    if fetch and json.equal(inputs, fetch.inputs) then
+      shared = fetch
+      break
+    end
+  end
+  local fetch = shared or { inputs = json.copy(inputs), queries = {} }
+  fetch.queries[name], query.fetch = query, fetch
+  read_fetch(name, query, fetch)
+  if shared and not fetch.request then
+    self:refresh_timer(name, query)
+  end
+  return fetch
 end
 
 function Tools:refresh(force)
@@ -294,8 +366,8 @@ function Tools:refresh(force)
           deps[dep] = result
         end
         if blocked then
-          cancel(query)
-          query.inputs, query.invocation_errors = nil, nil
+          detach_query(name, query)
+          query.invocation_errors = nil
         else
           local evaluator = self.runtime:evaluator()
           local tool, args = invocation(query.expr, name, evaluator)
@@ -305,10 +377,17 @@ function Tools:refresh(force)
             state[key] = evaluator.state[key]
           end
           local inputs = { tool = tool, args = args, state = state, queries = deps }
-          if forced[name] or not json.equal(inputs, query.inputs) then
-            cancel(query)
-            query.inputs = json.copy(inputs)
-            self:fetch(name, query, tool, args)
+          local fetch = query.fetch
+          if not fetch or not json.equal(inputs, fetch.inputs) then
+            fetch = self:attach_query(name, query, inputs)
+          end
+          if fetch.request then
+            if forced[name] then
+              fetch.request.refetch = fetch.request.refetch or {}
+              fetch.request.refetch[name] = true
+            end
+          elseif forced[name] or (fetch.result == nil and not fetch.error) then
+            self:fetch(name, fetch)
           end
         end
       end

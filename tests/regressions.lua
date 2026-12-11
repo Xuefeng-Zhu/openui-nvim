@@ -129,6 +129,87 @@ parent = Query("parent", {requested: $selection}, {id: "default"})
   assert(#pending == 4 and runtime.frame.root.props.text == "B")
 end
 
+function cases.identical_queries_share_in_flight_and_settled_results(library)
+  local pending = {}
+  local runtime = lang.Runtime.new(library, {
+    tools = {
+      names = function()
+        return { "read" }
+      end,
+      call = function(_, _, args, done)
+        local request = { args = args, done = done }
+        pending[#pending + 1] = request
+        return function()
+          request.cancelled = true
+        end
+      end,
+    },
+  })
+  runtime:start()
+  runtime:load([[
+root = Text(left.text + " / " + right.text)
+$id = "shared"
+left = Query("read", {id: $id, lang: "en"}, {text: "Left default"})
+right = Query("read", {lang: "en", id: $id}, {text: "Right default"})
+]])
+  assert(#pending == 1 and pending[1].args.id == "shared")
+  assert(runtime:query_status("left").__openui_loading)
+  assert(runtime:query_status("right").__openui_loading)
+  assert(runtime.frame.root.props.text == "Left default / Right default")
+
+  pending[1].done(nil, "Unavailable")
+  assert(#runtime.frame.errors == 2)
+  assert(runtime.frame.errors[1].statementId == "left")
+  assert(runtime.frame.errors[2].statementId == "right")
+  assert(runtime:retry_tool("right") and #pending == 2)
+  assert(runtime:tool_status("left") == "loading" and runtime:tool_status("right") == "loading")
+
+  runtime:apply_patch('left = Query("read", {id: "changed", lang: "en"}, {text: "New default"})')
+  assert(#pending == 3 and pending[3].args.id == "changed" and not pending[2].cancelled)
+  pending[2].done({ text = "Shared result" })
+  assert(runtime.frame.root.props.text == "New default / Shared result")
+  pending[3].done({ text = "Changed result" })
+  assert(runtime.frame.root.props.text == "Changed result / Shared result")
+
+  runtime:apply_patch([[
+root = Text(left.text + " / " + right.text + " / " + third.text)
+third = Query("read", {id: $id, lang: "en"}, {text: "Third default"})
+]])
+  assert(#pending == 3 and #runtime.frame.errors == 0)
+  assert(runtime.frame.root.props.text == "Changed result / Shared result / Shared result")
+
+  runtime:set_state("$id", "another")
+  assert(#pending == 4 and pending[4].args.id == "another")
+  assert(runtime:query_status("right").__openui_refetching)
+  assert(runtime:query_status("third").__openui_refetching)
+  pending[4].done({ text = "New shared result" })
+  assert(runtime.frame.root.props.text == "Changed result / New shared result / New shared result")
+  runtime:close()
+end
+
+function cases.query_fetch_key_includes_state_dependencies(library)
+  local calls = 0
+  local runtime = lang.Runtime.new(library, {
+    tools = {
+      read = function()
+        calls = calls + 1
+        return calls
+      end,
+    },
+  })
+  runtime:start()
+  runtime:load([[
+root = Text("Calls: " + a + ", " + b + ", " + c)
+$first = true
+$second = true
+a = Query("read", {constant: $first ? 1 : 1}, 0)
+b = Query("read", {constant: $second ? 1 : 1}, 0)
+c = Query("read", {constant: $first ? 1 : 1}, 0)
+]])
+  assert(calls == 2 and runtime.frame.root.props.text == "Calls: 1, 2, 1")
+  runtime:close()
+end
+
 function cases.mutation_awaits_and_rejects_concurrency(library)
   local events, finish, results = {}, nil, {}
   local runtime = lang.Runtime.new(library, {
