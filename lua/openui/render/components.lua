@@ -614,12 +614,6 @@ end
 function M.draw(view, frame, width)
   local ctx = { view = view, runtime = view.runtime, width = width, scope = "", occurrences = {} }
   local root = frame.root
-  for _, err in ipairs(frame.errors) do
-    if err.code == "unknown-component" then
-      root = frame.evaluator:view_root() or root
-      break
-    end
-  end
   local body = root and paint(ctx, root) or {}
   if not root and not frame.program.final and not view.error then
     body = text(ctx, "Waiting for OpenUI…", "OpenUIMuted")

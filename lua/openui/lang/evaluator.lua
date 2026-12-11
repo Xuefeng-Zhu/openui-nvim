@@ -117,9 +117,6 @@ function Evaluator:evaluate(expr, ctx)
     return expr.value
   end
   if tag == "discard" then
-    if ctx.visual and expr.unknown_component then
-      return model.new("placeholder", { component = expr.unknown_component })
-    end
     return nil
   end
   if tag == "ref" then
@@ -145,20 +142,11 @@ function Evaluator:evaluate(expr, ctx)
     end
     return json.object(result, order)
   end
-  -- Only structural expressions carry placeholders. Computations keep their
-  -- normal values, including conditions, function arguments and action plans.
-  local visual = ctx.visual
-  if visual then
-    ctx = context(ctx, { visual = false })
-  end
   if tag == "access" then
     return values.access(self:value(expr.value, ctx), self:value(expr.key, ctx), expr.member)
   end
   if tag == "conditional" then
     local branch = values.truthy(self:value(expr.condition, ctx)) and expr.yes or expr.no
-    if visual then
-      ctx = context(ctx, { visual = true })
-    end
     return self:value(branch, ctx)
   end
   if tag == "unary" then
@@ -188,9 +176,6 @@ function Evaluator:evaluate(expr, ctx)
     return self:value(expr.value, ctx)
   end
   if tag == "component" then
-    if visual then
-      ctx = context(ctx, { visual = true })
-    end
     return self:component(expr, ctx)
   end
   if tag == "call" then
@@ -203,9 +188,6 @@ function Evaluator:check(value, schema, ctx, keep_null)
     return value, false
   end
   schema = self.library:data_schema(schema)
-  if ctx.visual and model.is(value, "placeholder") then
-    return value, false
-  end
   if
     json.is_array(value)
     and type(schema) == "table"
@@ -269,9 +251,6 @@ function Evaluator:component(expr, ctx)
       value = model.new("binding", { name = prop.name })
     else
       local bad
-      if ctx.visual and self.library:slot(param.schema) == "action" then
-        prop_ctx = context(prop_ctx, { visual = false })
-      end
       value, bad = self:parameter(self:value(prop, prop_ctx), param, prop_ctx, true)
       if value == nil and param.required then
         if not bad and prop and prop.tag ~= "discard" then
@@ -295,18 +274,6 @@ function Evaluator:component(expr, ctx)
     id = expr.id,
     component_id = expr.id,
   })
-end
-
----Evaluate a display tree with placeholders, leaving the frame and its errors intact.
-function Evaluator:view_root()
-  local entry = self.program.entry
-  if not entry or self.program.statements[entry].kind ~= "value" then
-    return nil
-  end
-  local view = setmetatable({ errors = {} }, { __index = self })
-  local ctx = Evaluator.context(entry)
-  ctx.visual = true
-  return view:reference(entry, ctx)
 end
 
 function Evaluator:parameters(expr, signature, ctx, action)
