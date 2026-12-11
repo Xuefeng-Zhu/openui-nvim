@@ -30,6 +30,28 @@ jobs:
           OPENUI_NVIM: ${{ steps.neovim.outputs.executable }}
         run: '"$OPENUI_NVIM" --headless -u NONE -l tests/run.lua'
 
+  fixture-integrity:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Check out pinned OpenUI fixtures
+        uses: actions/checkout@v5
+        with:
+          repository: thesysdev/openui
+          ref: 1d57534909714a1006ad5614444a6bfb3532dc1d
+          path: upstream-openui
+          sparse-checkout: spec/fixtures/1.0
+          persist-credentials: false
+      - uses: rhysd/action-setup-vim@v1
+        id: neovim
+        with:
+          neovim: true
+          version: stable
+      - name: Check fixture inventory and bytes
+        env:
+          OPENUI_NVIM: ${{ steps.neovim.outputs.executable }}
+        run: '"$OPENUI_NVIM" --headless -u NONE -l tests/run.lua --fixture-integrity upstream-openui'
+
   lint:
     runs-on: ubuntu-24.04
     steps:
