@@ -624,8 +624,14 @@ end
 
 function M.draw(view, frame, width)
   local errors = {}
-  local ctx =
-    { view = view, runtime = view.runtime, width = width, scope = "", occurrences = {}, errors = errors }
+  local ctx = {
+    view = view,
+    runtime = view.runtime,
+    width = width,
+    scope = "",
+    occurrences = {},
+    errors = errors,
+  }
   local root = frame.root
   local body = root and paint(ctx, root) or {}
   if not root and not frame.program.final and not view.error then
@@ -661,7 +667,8 @@ function M.draw(view, frame, width)
   return L.vertical(
     { body, L.vertical(reports), frame.program.final and tool_status(ctx, frame.program) or {} },
     1
-  ), errors
+  ),
+    errors
 end
 
 M.handlers = draw

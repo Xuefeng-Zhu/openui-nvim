@@ -140,15 +140,19 @@ function M.generate(library, tool_names)
       "Mutations run only when an action invokes @Run(ref). Pass the declaration reference to @Run.",
       "- " .. signature(builtins.Run or Library.default().spec.builtinActions.Run, "@"),
     })
-    if library.components.Stack and library.components.TextContent and library.components.Button then
+    if
+      library.components.Stack
+      and library.components.TextContent
+      and library.components.Button
+    then
       vim.list_extend(lines, {
         "For example, with tools read_note and save_note configured:",
-        '```openui',
+        "```openui",
         'root = Stack([TextContent(note.text), Button("Save", Action([@Run(save), @Run(note)]))])',
         '$draft = "Hello"',
         'note = Query("read_note", {}, {text: "Loading"})',
         'save = Mutation("save_note", {text: $draft})',
-        '```',
+        "```",
       })
     end
   end

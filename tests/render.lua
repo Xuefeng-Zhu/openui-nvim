@@ -332,7 +332,7 @@ title = TextContent(]]
   equal(snapshot.state_names, {})
   equal(parser:finish().state_names, { ["$dish"] = true })
   parser = lang.StreamingParser.new()
-  equal(parser:push('root = TextContent($dish + $dish').state_names, { ["$dish"] = true })
+  equal(parser:push("root = TextContent($dish + $dish").state_names, { ["$dish"] = true })
 end
 
 local function pending_required_props()
