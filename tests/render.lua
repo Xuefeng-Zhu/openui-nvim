@@ -637,6 +637,38 @@ local function bundled_examples(root)
   end
 end
 
+local function installed_help_and_example(root)
+  local project = vim.fn.fnamemodify(root .. "/../../..", ":p")
+  local temp = vim.fn.tempname()
+  local package = temp .. "/pack/openui/start/openui-nvim"
+  local cwd, packpath, runtimepath = vim.fn.getcwd(), vim.o.packpath, vim.o.runtimepath
+  vim.fn.mkdir(package .. "/doc", "p")
+  vim.fn.mkdir(package .. "/examples", "p")
+  for _, file in ipairs({ "doc/openui.txt", "examples/contact.openui" }) do
+    assert(vim.uv.fs_copyfile(project .. "/" .. file, package .. "/" .. file))
+  end
+  local ok, err = xpcall(function()
+    vim.cmd.cd(temp)
+    vim.o.packpath = temp
+    vim.cmd("packadd! openui-nvim")
+    vim.cmd("helptags ALL")
+    vim.cmd.help("openui.txt")
+    equal(api.nvim_buf_get_name(0), package .. "/doc/openui.txt")
+    vim.cmd.close()
+    local path = assert(api.nvim_get_runtime_file("examples/contact.openui", false)[1])
+    equal(path, package .. "/examples/contact.openui")
+    local preview = require("openui").file(path)
+    local body = content(preview.view)
+    preview:close()
+    api.nvim_buf_delete(vim.fn.bufnr(path), { force = true })
+    assert(body:find("0 diagnostics", 1, true))
+  end, debug.traceback)
+  vim.o.packpath, vim.o.runtimepath = packpath, runtimepath
+  vim.cmd.cd(cwd)
+  vim.fn.delete(temp, "rf")
+  assert(ok, err)
+end
+
 local function source_diagnostics(root)
   local source = api.nvim_create_buf(false, true)
   api.nvim_set_current_buf(source)
@@ -968,6 +1000,12 @@ function M.run(root)
       "bundled OpenUI examples",
       function()
         bundled_examples(root)
+      end,
+    },
+    {
+      "installed help and example discovery",
+      function()
+        installed_help_and_example(root)
       end,
     },
     { "follow-up and URLs", conversation },

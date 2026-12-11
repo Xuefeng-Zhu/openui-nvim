@@ -9,10 +9,10 @@
 ```sh
 git clone https://github.com/Xuefeng-Zhu/openui-nvim.git
 cd openui-nvim
-nvim -u examples/minimal_init.lua
+nvim -u examples/minimal_init.lua -c 'helptags doc'
 ```
 
-The operations dashboard opens on startup. Use `Tab` and `Enter` to switch between Traffic and Regions, then `q` to close it. Run these commands one at a time, closing each float with `q`.
+The operations dashboard opens on startup. Use `Tab` and `Enter` to switch between Traffic and Regions, then `q` to close it. The startup command also makes `:help openui.txt` available. Run these commands one at a time, closing each float with `q`.
 
 ```vim
 :OpenUIReplay examples/observatory.stream.json
@@ -73,6 +73,12 @@ git clone https://github.com/Xuefeng-Zhu/openui-nvim.git \
 ```
 
 The package goes under `site/pack/openui/start` in `stdpath('data')`. Run `:helptags ALL` if the help tags need generating.
+
+To open the bundled contact form after installation, look up its path on Neovim's runtime path.
+
+```vim
+:lua require("openui").file(assert(vim.api.nvim_get_runtime_file("examples/contact.openui", false)[1]))
+```
 
 ## Configuration
 
