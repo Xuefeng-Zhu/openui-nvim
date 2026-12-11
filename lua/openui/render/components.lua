@@ -584,6 +584,61 @@ local function custom_block(renderer, ctx, node)
   return block or {}
 end
 
+local function key_block(block, scope)
+  local spans = {}
+  for _, line in ipairs(block) do
+    for _, piece in ipairs(line) do
+      if not piece.key then
+        local region = piece.control and piece.control.key or scope
+        spans[region] = (spans[region] or 0) + 1
+        piece.key = region .. "@" .. spans[region]
+      end
+    end
+  end
+  return block
+end
+
+local function display_only(block)
+  local copy = vim.deepcopy(block)
+  local function strip(rows)
+    for _, row in ipairs(rows) do
+      for _, piece in ipairs(row) do
+        piece.control = nil
+      end
+    end
+    if rows.box then
+      strip(rows.box.content)
+    end
+  end
+  strip(copy)
+  return copy
+end
+
+local function paint_custom(ctx, value, renderer)
+  local scope = ctx.scope
+  local previous = ctx.previous_custom[scope]
+  -- Commit the nested cache together with the block that actually rendered.
+  local children, errors = {}, {}
+  local inside = vim.tbl_extend("force", ctx, {
+    errors = errors,
+    previous_custom = previous and previous.children or {},
+    custom_blocks = children,
+  })
+  local ok, block, fallback = pcall(function()
+    local rendered = key_block(custom_block(renderer, inside, value), scope)
+    return rendered, display_only(rendered)
+  end)
+  if ok then
+    ctx.custom_blocks[scope] = { block = fallback, children = children }
+    vim.list_extend(ctx.errors, errors)
+    return block
+  end
+  ctx.errors[#ctx.errors + 1] =
+    model.diagnostic("runtime", "render-error", tostring(block), value.statement_id, value.type)
+  ctx.custom_blocks[scope] = previous
+  return previous and previous.block or {}
+end
+
 paint = function(ctx, value)
   if model.is(value, "placeholder") then
     return pending(ctx, value)
@@ -595,36 +650,13 @@ paint = function(ctx, value)
     local scope = base .. "#" .. occurrence
     local node_ctx = vim.tbl_extend("force", ctx, { scope = scope })
     local custom = ctx.runtime.library.renderers
-    local renderer, block = draw[value.type]
     if custom and custom[value.type] then
-      local ok
-      ok, block = pcall(custom_block, custom[value.type], node_ctx, value)
-      if not ok then
-        ctx.errors[#ctx.errors + 1] = model.diagnostic(
-          "runtime",
-          "component-render-error",
-          tostring(block),
-          value.statement_id,
-          value.type
-        )
-        return {}
-      end
-    elseif renderer then
-      block = renderer(node_ctx, value, value.props)
-    else
-      block = pending(ctx, { component = value.type })
+      return paint_custom(node_ctx, value, custom[value.type])
     end
-    local spans = {}
-    for _, line in ipairs(block) do
-      for _, piece in ipairs(line) do
-        if not piece.key then
-          local region = piece.control and piece.control.key or scope
-          spans[region] = (spans[region] or 0) + 1
-          piece.key = region .. "@" .. spans[region]
-        end
-      end
-    end
-    return block
+    local renderer = draw[value.type]
+    local block = renderer and renderer(node_ctx, value, value.props)
+      or pending(ctx, { component = value.type })
+    return key_block(block, scope)
   end
   if json.is_array(value) then
     return L.vertical(each(ctx, value, paint))
@@ -671,6 +703,8 @@ function M.draw(view, frame, width)
     scope = "",
     occurrences = {},
     errors = errors,
+    previous_custom = view.custom_blocks or {},
+    custom_blocks = {},
   }
   local root = frame.root
   local body = root and paint(ctx, root) or {}
@@ -692,7 +726,7 @@ function M.draw(view, frame, width)
   end
   if frame.program.final then
     for _, err in ipairs(frame.errors) do
-      if err.code ~= "render-error" and err.code ~= "component-render-error" then
+      if err.code ~= "render-error" then
         report(err)
       end
     end
@@ -704,11 +738,14 @@ function M.draw(view, frame, width)
   for _, err in ipairs(errors) do
     report(err)
   end
-  return L.vertical(
+  local block = L.vertical(
     { body, L.vertical(reports), frame.program.final and tool_status(ctx, frame.program) or {} },
     1
-  ),
-    errors
+  )
+  if view.runtime.frame == frame then
+    view.custom_blocks = ctx.custom_blocks
+  end
+  return block, errors
 end
 
 M.handlers = draw

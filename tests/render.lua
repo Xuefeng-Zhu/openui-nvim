@@ -1259,7 +1259,9 @@ local function custom_library(root)
   local source = api.nvim_create_buf(false, true)
   api.nvim_set_current_buf(source)
   api.nvim_buf_set_lines(source, 0, -1, false, {
-    'root = NoteCard("Custom card", [TextContent("Child content")], @RecordNote("Hello"))',
+    "root = Stack([card, sibling])",
+    'card = NoteCard("Custom card", [TextContent("Child content")], @RecordNote("Hello"))',
+    'sibling = Button("Sibling")',
   })
   local session = openui.file()
   assert(content(session.view):find("Custom card", 1, true))
@@ -1283,13 +1285,27 @@ broken = NoteCard("Throw", [TextContent("Child content")])
   equal(runtime.frame.errors[1].statementId, "broken")
   equal(runtime.frame.errors[1].component, "NoteCard")
   first_paint:close()
-  session:apply_patch(broken)
-  assert(content(session.view):find("Healthy sibling", 1, true))
-  assert(not content(session.view):find("Custom card", 1, true))
-  session:apply_patch('root = NoteCard("Recovered", [TextContent("Child content")])')
+  session:apply_patch([[
+card = NoteCard("Throw", [], @RecordNote("Stale"))
+sibling = Button("Updated sibling")
+]])
+  assert(content(session.view):find("Updated sibling", 1, true))
+  assert(content(session.view):find("Custom card", 1, true))
+  assert(content(session.view):find("Child content", 1, true))
+  assert(content(session.view):find("[ Record ]", 1, true))
+  equal(#session.view.controls, 1)
+  equal(session.view.controls[1].label, "Updated sibling")
+  session.view:refresh()
+  equal(#session.runtime.frame.errors, 1)
+  equal(session.runtime.frame.errors[1].code, "render-error")
+  equal(session.runtime.frame.errors[1].statementId, "card")
+  session:apply_patch('card = NoteCard("Recovered", [], @RecordNote("Recovered action"))')
   assert(content(session.view):find("Recovered", 1, true))
   assert(content(session.view):find("0 diagnostics", 1, true))
   assert(not content(session.view):find("Example component failed", 1, true))
+  focus(session.view, "record")
+  key("<CR>")
+  equal(called.event.params.text, "Recovered action")
 
   local prompt = openui.system_prompt()
   assert(
