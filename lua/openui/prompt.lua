@@ -62,8 +62,9 @@ local function signature(meta, prefix, name, definition)
 end
 
 ---@param library? OpenUILibrarySpec
+---@param tool_names? string[]
 ---@return string
-function M.generate(library)
+function M.generate(library, tool_names)
   library = library or Library.default()
   local spec = library.spec
   local lines = {
@@ -122,6 +123,34 @@ function M.generate(library)
   end
   for _, name in ipairs(json.keys(library.actions)) do
     lines[#lines + 1] = signature((spec.actions or {})[name], "- @", name, library.actions[name])
+  end
+  if tool_names and #tool_names > 0 then
+    local names = {}
+    for i, name in ipairs(tool_names) do
+      names[i] = json.encode(name)
+    end
+    table.sort(names)
+    vim.list_extend(lines, {
+      "",
+      "## Tools",
+      "Available tools are " .. table.concat(names, ", ") .. ". Use only these names.",
+      "name = Query(tool, args, defaults, refreshSeconds?)",
+      "Queries run after the program is complete and rerun when their inputs change. Use an object for args.",
+      "name = Mutation(tool, args)",
+      "Mutations run only when an action invokes @Run(ref). Pass the declaration reference to @Run.",
+      "- " .. signature(builtins.Run or Library.default().spec.builtinActions.Run, "@"),
+    })
+    if library.components.Stack and library.components.TextContent and library.components.Button then
+      vim.list_extend(lines, {
+        "For example, with tools read_note and save_note configured:",
+        '```openui',
+        'root = Stack([TextContent(note.text), Button("Save", Action([@Run(save), @Run(note)]))])',
+        '$draft = "Hello"',
+        'note = Query("read_note", {}, {text: "Loading"})',
+        'save = Mutation("save_note", {text: $draft})',
+        '```',
+      })
+    end
   end
   vim.list_extend(lines, {
     "",

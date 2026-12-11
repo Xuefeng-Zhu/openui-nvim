@@ -142,22 +142,36 @@ local function diagnostic(kind, code, name, tool, message, hint)
   return err
 end
 
+local function is_adapter(provider)
+  return type(provider.names) == "function" and type(provider.call) == "function"
+end
+
+function Tools.available(provider)
+  if provider and is_adapter(provider) then
+    local ok, names = pcall(provider.names, provider)
+    if not ok then
+      return nil, tostring(names)
+    end
+    if type(names) ~= "table" then
+      return nil, "Tool provider must return a list of names"
+    end
+    return names
+  end
+  local names = {}
+  for key, fn in pairs(provider or {}) do
+    if type(key) == "string" and type(fn) == "function" then
+      names[#names + 1] = key
+    end
+  end
+  table.sort(names)
+  return names
+end
+
 function Tools:call(kind, name, tool, args, done)
   local provider = self.provider
-  local adapter = type(provider.names) == "function" and type(provider.call) == "function"
-  local ok, names = true, {}
-  if adapter then
-    ok, names = pcall(provider.names, provider)
-  else
-    for key, fn in pairs(provider) do
-      if type(fn) == "function" then
-        names[#names + 1] = key
-      end
-    end
-    table.sort(names)
-  end
-  if not ok then
-    done(nil, diagnostic(kind, "tool-error", name, tool, tostring(names)))
+  local names, names_error = Tools.available(provider)
+  if not names then
+    done(nil, diagnostic(kind, "tool-error", name, tool, names_error))
     return
   end
   local found = false
@@ -193,7 +207,7 @@ function Tools:call(kind, name, tool, args, done)
       done(json.copy(Evaluator.present(data)), nil)
     end
   end
-  if adapter then
+  if is_adapter(provider) then
     local called, stop = pcall(provider.call, provider, tool, json.copy(args), complete)
     if not called then
       complete(nil, stop)

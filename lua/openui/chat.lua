@@ -3,6 +3,7 @@ local api = vim.api
 local json = require("openui.lang.json")
 local lang = require("openui.lang")
 local llm = require("openui.llm")
+local Tools = require("openui.lang.tools")
 local source_text = require("openui.lang.source")
 local View = require("openui.render")
 local diagnostics = require("openui.render.diagnostics")
@@ -201,7 +202,8 @@ function Session:ask(content)
   if #self.messages == 0 and self.source and self.source ~= "" then
     self.messages[1] = { role = "assistant", content = self.source }
   end
-  local messages = { { role = "system", content = llm.system_prompt(self.runtime.library) } }
+  local names = Tools.available(self.runtime.tools.provider)
+  local messages = { { role = "system", content = llm.system_prompt(self.runtime.library, names) } }
   vim.list_extend(messages, self.messages)
   local errors = self.runtime.program.final and self.runtime.frame.errors or {}
   if #errors > 0 then

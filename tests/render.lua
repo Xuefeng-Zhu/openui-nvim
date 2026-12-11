@@ -866,6 +866,71 @@ local function custom_library(root)
   openui.setup()
 end
 
+local function tool_prompt()
+  local openui, stream = require("openui"), llm.stream
+  local session, note = nil, "Saved note"
+  openui.setup({
+    runtime = {
+      tools = {
+        read_note = function()
+          return { text = note }
+        end,
+        save_note = function(args)
+          note = args.text
+        end,
+      },
+    },
+  })
+  local ok, err = xpcall(function()
+    local prompt = openui.system_prompt()
+    for _, expected in ipairs({
+      '"read_note", "save_note"',
+      "Query(tool, args, defaults, refreshSeconds?)",
+      "Mutation(tool, args)",
+      "@Run(ref: Query | Mutation)",
+    }) do
+      assert(prompt:find(expected, 1, true), expected)
+    end
+    assert(not llm.system_prompt():find("## Tools", 1, true))
+    local example = assert(prompt:match("```openui\n(.-)\n```"))
+    local sent
+    llm.stream = function(_, messages, chunk, done)
+      sent = messages[1].content
+      chunk(example)
+      done()
+      return function() end
+    end
+    session = openui.open("Show the note")
+    equal(sent, prompt)
+    equal(openui.system_prompt(), sent)
+    assert(content(session.view):find("Saved note", 1, true))
+    assert(session.view:focus_control(1))
+    key("<CR>")
+    equal(note, "Hello")
+    assert(content(session.view):find("Hello", 1, true))
+    equal(#session.runtime.frame.errors, 0)
+
+    openui.setup({
+      runtime = {
+        tools = {
+          names = function()
+            return { "z-tool", "a-tool" }
+          end,
+          call = function() end,
+        },
+      },
+    })
+    session:close()
+    assert(openui.system_prompt():find('"a-tool", "z-tool"', 1, true))
+  end, debug.traceback)
+  if session then
+    session:close()
+  end
+  llm.stream = stream
+  openui.setup()
+  assert(ok, err)
+end
+
 local function conversation()
   local before, open = llm.stream, vim.ui.open
   local messages, cancelled, url, session = {}, false, nil, nil
@@ -1009,6 +1074,7 @@ function M.run(root)
       end,
     },
     { "follow-up and URLs", conversation },
+    { "tool-enabled chat prompt", tool_prompt },
     { "SSE decoding", sse },
   }
   local result = { name = "Neovim renderer and streaming", passed = 0, total = #cases }

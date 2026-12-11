@@ -44,7 +44,9 @@ end
 function M.system_prompt()
   local current = require("openui.chat").current()
   local library = current and current.runtime.library or M.library()
-  return require("openui.prompt").generate(library)
+  local provider = current and current.runtime.tools.provider or (config.runtime or {}).tools
+  local names = require("openui.lang.tools").available(provider)
+  return require("openui.prompt").generate(library, names)
 end
 
 function M.prompt()
