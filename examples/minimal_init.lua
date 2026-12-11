@@ -11,6 +11,6 @@ openui.setup({
 vim.api.nvim_create_autocmd("VimEnter", {
   once = true,
   callback = function()
-    openui.file(root .. "/examples/dashboard.openui")
+    vim.cmd.OpenUIExample("dashboard")
   end,
 })

@@ -15,12 +15,12 @@ nvim -u examples/minimal_init.lua -c 'helptags doc'
 The operations dashboard opens on startup. Use `Tab` and `Enter` to switch between Traffic and Regions, then `q` to close it. The startup command also makes `:help openui.txt` available. Run these commands one at a time, closing each float with `q`.
 
 ```vim
-:OpenUIReplay examples/observatory.stream.json
-:OpenUIFile examples/contact.openui
-:OpenUIFile examples/streaming.openui
+:OpenUIExample observatory
+:OpenUIExample contact
+:OpenUIExample streaming
 ```
 
-The observatory replay is a **recording of a real Nebius Token Factory stream**, with all 83 text deltas and their relative arrival times from Qwen3-30B-A3B-Instruct-2507. Add `60` after the filename for a fixed 60 ms interval, or `0` to render immediately. In the contact form, edit the Name field to see the summary update, then try submitting with required fields empty. The minimal init reports follow-up messages locally, so you can use the demo controls offline. [Minimal init](examples/minimal_init.lua), [recording](examples/observatory.stream.json), [examples](examples/)
+The observatory replay is a **recording of a real Nebius Token Factory stream**, with all 83 text deltas and their relative arrival times from Qwen3-30B-A3B-Instruct-2507. Run `:OpenUIReplay examples/observatory.stream.json 60` for a fixed 60 ms interval, or use `0` to render immediately. In the contact form, edit the Name field to see the summary update, then try submitting with required fields empty. The minimal init reports follow-up messages locally, so you can use the demo controls offline. [Minimal init](examples/minimal_init.lua), [recording](examples/observatory.stream.json), [examples](examples/)
 
 ## Requirements and installation
 
@@ -28,6 +28,12 @@ The observatory replay is a **recording of a real Nebius Token Factory stream**,
 - **curl 7.76.0 or newer** for live chat. File preview and replay run offline without curl. [curl option history](https://curl.se/docs/optionswhen.html)
 
 Run `:checkhealth openui` to check Neovim, the bundled library, curl, and chat configuration. See `:help openui.txt` for the in-editor reference. [Vim help source](doc/openui.txt)
+
+After installation, run `:OpenUIExample` from any working directory to choose a bundled example, or use Tab to complete its name.
+
+```vim
+:OpenUIExample contact
+```
 
 ### lazy.nvim
 
@@ -73,12 +79,6 @@ git clone https://github.com/Xuefeng-Zhu/openui-nvim.git \
 ```
 
 The package goes under `site/pack/openui/start` in `stdpath('data')`. Run `:helptags ALL` if the help tags need generating.
-
-To open the bundled contact form after installation, look up its path on Neovim's runtime path.
-
-```vim
-:lua require("openui").file(assert(vim.api.nvim_get_runtime_file("examples/contact.openui", false)[1]))
-```
 
 ## Configuration
 
@@ -146,8 +146,9 @@ Buttons with `@ToAssistant` continue the chat in the same float, with its conver
 | Command | What it does |
 | --- | --- |
 | `:OpenUI {prompt}` | Stream a generated interface from the configured endpoint. |
-| `:OpenUIFile [path]` | Preview a file or the current buffer and redraw on edits. Parser diagnostics appear on the source buffer. |
-| `:OpenUIReplay {file} [ms]` | Replay a JSON stream using recorded timings or a fixed interval. |
+| `:OpenUIExample [name]` | Preview a bundled example or replay a bundled stream. Omit the name to choose from a list. |
+| `:OpenUIFile [path]` | Preview a file or the current buffer and redraw on edits. Parser diagnostics appear on the source buffer. Searches the runtime path if a relative path is missing. |
+| `:OpenUIReplay {file} [ms]` | Replay a JSON stream using recorded timings or a fixed interval. Searches the runtime path if a relative path is missing. |
 | `:OpenUIPatch {file}` | Merge a completed patch into the current float, preserving entered values and unchanged query results. |
 | `:OpenUICancel` | Cancel a pending chat edit and keep the current view. |
 | `:OpenUIPrompt` | Inspect the generated system prompt for the current session or configured library. |

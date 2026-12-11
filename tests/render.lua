@@ -637,16 +637,13 @@ local function bundled_examples(root)
   end
 end
 
-local function installed_help_and_example(root)
+local function installed_help(root)
   local project = vim.fn.fnamemodify(root .. "/../../..", ":p")
   local temp = vim.fn.tempname()
   local package = temp .. "/pack/openui/start/openui-nvim"
   local cwd, packpath, runtimepath = vim.fn.getcwd(), vim.o.packpath, vim.o.runtimepath
   vim.fn.mkdir(package .. "/doc", "p")
-  vim.fn.mkdir(package .. "/examples", "p")
-  for _, file in ipairs({ "doc/openui.txt", "examples/contact.openui" }) do
-    assert(vim.uv.fs_copyfile(project .. "/" .. file, package .. "/" .. file))
-  end
+  assert(vim.uv.fs_copyfile(project .. "/doc/openui.txt", package .. "/doc/openui.txt"))
   local ok, err = xpcall(function()
     vim.cmd.cd(temp)
     vim.o.packpath = temp
@@ -655,15 +652,72 @@ local function installed_help_and_example(root)
     vim.cmd.help("openui.txt")
     equal(api.nvim_buf_get_name(0), package .. "/doc/openui.txt")
     vim.cmd.close()
-    local path = assert(api.nvim_get_runtime_file("examples/contact.openui", false)[1])
-    equal(path, package .. "/examples/contact.openui")
-    local preview = require("openui").file(path)
-    local body = content(preview.view)
-    preview:close()
-    api.nvim_buf_delete(vim.fn.bufnr(path), { force = true })
-    assert(body:find("0 diagnostics", 1, true))
   end, debug.traceback)
   vim.o.packpath, vim.o.runtimepath = packpath, runtimepath
+  vim.cmd.cd(cwd)
+  vim.fn.delete(temp, "rf")
+  assert(ok, err)
+end
+
+local function example_commands(root)
+  local project = vim.fn.fnamemodify(root .. "/../../..", ":p")
+  local temp = vim.fn.tempname()
+  local cwd, runtimepath, select = vim.fn.getcwd(), vim.o.runtimepath, vim.ui.select
+  vim.fn.mkdir(temp)
+  local ok, err = xpcall(function()
+    vim.cmd.cd(temp)
+    vim.opt.runtimepath:prepend(project)
+    vim.cmd.runtime("plugin/openui.lua")
+    local names = { "contact", "dashboard", "observatory", "streaming" }
+    equal(vim.fn.getcompletion("OpenUIExample ", "cmdline"), names)
+    equal(vim.fn.getcompletion("OpenUIExample obs", "cmdline"), { "observatory" })
+
+    local contact = project .. "examples/contact.openui"
+    local function check_preview()
+      local preview = assert(chat.current())
+      assert(content(preview.view):find("0 diagnostics", 1, true))
+      assert(content(preview.view):find("Contact", 1, true))
+      preview:close()
+    end
+    local function check_replay()
+      local replay = assert(chat.current())
+      assert(vim.wait(3500, function()
+        return replay.runtime.program.final
+      end, 10))
+      assert(content(replay.view):find("Observatory Status", 1, true))
+      replay:close()
+    end
+    vim.cmd("OpenUIExample contact")
+    check_preview()
+    vim.cmd("OpenUIExample observatory")
+    check_replay()
+
+    vim.ui.select = function(items, _, choice)
+      equal(items, names)
+      choice("contact", 1)
+    end
+    vim.cmd("OpenUIExample")
+    check_preview()
+
+    vim.cmd("OpenUIFile examples/contact.openui")
+    check_preview()
+    vim.cmd("OpenUIReplay examples/observatory.stream.json 0")
+    check_replay()
+    api.nvim_buf_delete(vim.fn.bufnr(contact), { force = true })
+
+    vim.fn.mkdir("examples")
+    vim.fn.writefile({ 'root = TextContent("Local preview")' }, "examples/contact.openui")
+    vim.cmd("OpenUIFile examples/contact.openui")
+    local local_preview = assert(chat.current())
+    assert(content(local_preview.view):find("Local preview", 1, true))
+    local_preview:close()
+    api.nvim_buf_delete(vim.fn.bufnr("examples/contact.openui"), { force = true })
+  end, debug.traceback)
+  local active = chat.current()
+  if active then
+    active:close()
+  end
+  vim.o.runtimepath, vim.ui.select = runtimepath, select
   vim.cmd.cd(cwd)
   vim.fn.delete(temp, "rf")
   assert(ok, err)
@@ -1280,9 +1334,15 @@ function M.run(root)
       end,
     },
     {
-      "installed help and example discovery",
+      "installed help",
       function()
-        installed_help_and_example(root)
+        installed_help(root)
+      end,
+    },
+    {
+      "example commands and completion from another directory",
+      function()
+        example_commands(root)
       end,
     },
     { "follow-up and URLs", conversation },

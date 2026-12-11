@@ -306,13 +306,26 @@ function M.open(prompt, opts)
   return chat
 end
 
+local function resolve_path(path, check_buffer)
+  local expanded = vim.fn.expand(path)
+  local absolute = vim.fn.fnamemodify(expanded, ":p")
+  local loaded = check_buffer and vim.fn.bufnr(absolute)
+  if (loaded and loaded > 0 and api.nvim_buf_is_loaded(loaded)) or vim.uv.fs_stat(absolute) then
+    return absolute
+  end
+  if expanded ~= "" and not expanded:match("^[/\\]") and not expanded:match("^%a:") then
+    return api.nvim_get_runtime_file(expanded, false)[1] or absolute
+  end
+  return absolute
+end
+
 ---@param path? string
 ---@param opts? OpenUIOptions
 ---@return OpenUISession
 function M.file(path, opts)
   local origin = api.nvim_get_current_buf()
   if path and path ~= "" then
-    local absolute = vim.fn.fnamemodify(vim.fn.expand(path), ":p")
+    local absolute = resolve_path(path, true)
     local existing = vim.fn.bufnr(absolute)
     assert(
       (existing > 0 and api.nvim_buf_is_loaded(existing)) or vim.fn.filereadable(absolute) == 1,
@@ -391,7 +404,7 @@ function M.file(path, opts)
 end
 
 local function recording(path)
-  local contents, err = json.read(vim.fn.expand(path))
+  local contents, err = json.read(resolve_path(path))
   assert(contents, err)
   local data = json.decode(contents)
   local chunks = type(data) == "table" and (data.chunks or data)

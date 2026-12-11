@@ -21,7 +21,8 @@ vim-plug >vim
     Plug 'Xuefeng-Zhu/openui-nvim'
 <
 Run |:checkhealth| openui to check the installation and chat configuration.
-From a checkout, run nvim -u examples/minimal_init.lua for the offline demo.
+Run |:helptags| ALL if the installed package needs help tags. From a checkout,
+run nvim -u examples/minimal_init.lua -c 'helptags doc' for the offline demo.
 
 ==============================================================================
 Commands                                                  *openui-commands*
@@ -37,7 +38,7 @@ Commands                                                  *openui-commands*
     When given a path, the command reads the existing buffer for that path,
     including any unsaved edits. Parser diagnostics use the openui.source
     |vim.diagnostic| namespace on that buffer. The float shows the total
-    diagnostic count.
+    diagnostic count. A missing relative path is looked up on 'runtimepath'.
 
 :OpenUIReplay {file} [ms]                                    *:OpenUIReplay*
     Play a recorded stream in a float titled "OpenUI · Replay". The recording
@@ -45,6 +46,12 @@ Commands                                                  *openui-commands*
     can be strings or objects with text and an optional delay_ms. The delay
     is measured from the previous entry. Strings default to 45 ms. Supply
     ms to use a fixed interval, or 0 to render the whole recording immediately.
+    A missing relative path is looked up on 'runtimepath'.
+
+:OpenUIExample [name]                                      *:OpenUIExample*
+    Open a bundled example from 'runtimepath'. Complete names with Tab or
+    omit the name to choose with |vim.ui.select()|. Files ending in .openui
+    open as previews. Files ending in .stream.json replay with recorded timing.
 
 :OpenUIPatch {file}                                           *:OpenUIPatch*
     Run in an OpenUI float after streaming ends. Merge the completed patch
@@ -67,12 +74,12 @@ Commands                                                  *openui-commands*
     keyboard order, the focused control, and the rendered text and image
     descriptions. Press q in either read-only split to close it.
 
-From the plugin checkout, try these commands. The replay contains text deltas
+After installation, try these commands. The replay contains text deltas
 and relative timings captured from a real Nebius completion. >
-    :OpenUIFile examples/dashboard.openui
-    :OpenUIFile examples/contact.openui
-    :OpenUIFile examples/streaming.openui
-    :OpenUIReplay examples/observatory.stream.json 60
+    :OpenUIExample dashboard
+    :OpenUIExample contact
+    :OpenUIExample streaming
+    :OpenUIExample observatory
     :OpenUI Make a compact dashboard with a table and two follow-up buttons.
 <
 ==============================================================================
