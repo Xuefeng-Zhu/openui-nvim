@@ -286,45 +286,144 @@ tail = TextContent("Tail", "small")
 end
 
 local function streaming_state_submission()
-  local before = [[
-root = Stack([title, send])
+  local preamble = [[
+root = Stack([send, tail])
 send = Button("Send", @ToAssistant("Send"))
 $kept = "default"
-title = TextContent(]]
+]]
   local name = "$dishes"
-  local after = ')\n$dishes = "Soup"\n'
-
-  local function submit(split)
-    local event
-    local runtime = lang.Runtime.new(nil, {
-      on_event = function(value)
-        event = value
-      end,
-    })
-    if split then
-      local parser = lang.StreamingParser.new()
-      runtime:load(parser:push(before .. name:sub(1, split)))
-      equal(runtime.state, { ["$kept"] = "default" })
-      runtime:set_state("$kept", "user edit")
-      runtime:load(parser:push(name:sub(split + 1) .. after))
-      runtime:load(parser:finish())
-    else
-      runtime:load(before .. name .. after)
-      runtime:set_state("$kept", "user edit")
+  local cases = {
+    { before = "tail = TextContent(", after = ")" },
+    {
+      before = 'tail = Button("Set", @Set(',
+      after = ', "Changed"))',
+      click = true,
+      dishes = "Changed",
+    },
+    {
+      before = 'tail = Button("Copy", @Set($kept, ',
+      after = "))",
+      click = true,
+      kept = "Soup",
+    },
+    {
+      before = 'tail = Button("Reset", @Reset(',
+      after = "))",
+      click = true,
+      preset = "Entered",
+    },
+    {
+      -- A state-shaped object key is not an earlier read of the partial token.
+      before = 'tail = TextContent({$d: "key"}.d == "other" ? "unused" : ',
+      after = ")",
+    },
+    {
+      before = 'tail = Input("dishes", "Dishes", "text", null, ',
+      after = ")",
+      field = true,
+    },
+    {
+      declared = '$d = "Short name"\n',
+      before = 'tail = Input("dishes", "Dishes", "text", null, ',
+      after = ")",
+      field = true,
+    },
+  }
+  for _, case in ipairs(cases) do
+    local before = preamble .. (case.declared or "") .. case.before
+    local after = case.after .. '\n$dishes = "Soup"\n'
+    local expected = { ["$kept"] = "default" }
+    if case.declared then
+      expected["$d"] = "Short name"
     end
-    local view = View.new(runtime)
-    equal(view.controls[1].label, "Send")
-    assert(view:focus_control(1))
-    key("<CR>")
-    view:close()
-    assert(event)
-    return { event = event, state = runtime.state }
-  end
 
-  local batch = submit()
-  equal(batch.event.formState, { ["$dishes"] = "Soup", ["$kept"] = "user edit" })
-  for split = 0, #name do
-    equal(submit(split), batch)
+    local function submit(split)
+      local events = {}
+      local runtime = lang.Runtime.new(nil, {
+        on_event = function(event)
+          events[#events + 1] = event
+        end,
+      })
+      local view = View.new(runtime)
+      local function check_stream(state)
+        view:refresh()
+        assert(content(view):find("[ Send ]", 1, true))
+        assert(not lang.interactions.click(runtime, "send"))
+        equal(events, {})
+        equal(runtime.state, state)
+        -- Buttons are disabled during streaming. Check the host submission
+        -- payload at the same frame through the runtime event path.
+        runtime:emit(
+          "continue_conversation",
+          "Inspect page",
+          {},
+          nil,
+          lang.interactions.fields(runtime.frame.root)
+        )
+        local event = table.remove(events)
+        for state_name in pairs(event.formState) do
+          assert(
+            state_name:sub(1, 1) ~= "$" or state[state_name] ~= nil,
+            "Unexpected state in formState: " .. state_name
+          )
+        end
+        for state_name, value in pairs(state) do
+          equal(event.formState[state_name], value)
+        end
+      end
+      if split then
+        local parser = lang.StreamingParser.new()
+        runtime:load(parser:push(before .. name:sub(1, split)))
+        check_stream(expected)
+        if case.field and split > 1 then
+          assert(not lang.interactions.find(runtime.frame.root, "tail"), "Premature field binding")
+        end
+        runtime:set_state("$kept", "user edit")
+        check_stream(vim.tbl_extend("force", expected, { ["$kept"] = "user edit" }))
+        runtime:load(parser:push(name:sub(split + 1) .. after))
+        local complete = vim.tbl_extend("force", expected, {
+          ["$kept"] = "user edit",
+          ["$dishes"] = "Soup",
+        })
+        check_stream(complete)
+        runtime:load(parser:finish())
+      else
+        runtime:load(before .. name .. after)
+        runtime:set_state("$kept", "user edit")
+      end
+      if case.preset then
+        runtime:set_state("$dishes", case.preset)
+      end
+      view:refresh()
+      if case.click then
+        focus(view, "tail")
+        key("<CR>")
+      end
+      view:refresh()
+      focus(view, "send")
+      key("<CR>")
+      view:refresh()
+      local result = {
+        frame = lang.summarize(runtime.frame),
+        lines = lines(view),
+        events = events,
+        state = runtime.state,
+      }
+      view:close()
+      return result
+    end
+
+    local batch = submit()
+    local final = vim.tbl_extend("force", expected, {
+      ["$kept"] = case.kept or "user edit",
+      ["$dishes"] = case.dishes or "Soup",
+    })
+    equal(batch.state, final)
+    assert(#batch.events == 1)
+    equal(batch.events[1].formState, final)
+    for split = 0, #name do
+      equal(submit(split), batch)
+    end
   end
 
   local parser = lang.StreamingParser.new()

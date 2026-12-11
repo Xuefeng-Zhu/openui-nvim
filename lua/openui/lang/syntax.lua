@@ -91,6 +91,9 @@ function Expression:primary()
   if kind == "literal" or kind == "number" then
     return literal(value)
   end
+  if kind == "pending_state" then
+    return { tag = "pending_state" }
+  end
   if kind == "(" then
     local expr = self:expr(0)
     self:take(")")
@@ -200,7 +203,7 @@ local function statement(tokens, source, stop, unprefixed)
 end
 
 ---Complete only statements whose next non-whitespace byte rules out a ternary.
-function M.scan(source, unprefixed)
+function M.scan(source, unprefixed, streaming_source)
   local tokens, open_string = lexer.lex(source)
   local completed, current, brackets, branches = {}, {}, {}, {}
   local consumed = 0
@@ -243,15 +246,16 @@ function M.scan(source, unprefixed)
   end
   local incomplete = #brackets > 0 or open_string
   local last = current[#current]
-  local partial_state
-  if last and last.kind == "state" and last.stop == #source + 1 then
-    partial_state = last.value
-    for i = 1, #current - 1 do
-      if current[i].kind == "state" and current[i].value == partial_state then
-        partial_state = nil
-        break
-      end
-    end
+  -- Only the token at the raw chunk boundary can still grow. Earlier
+  -- references with the same spelling must remain usable.
+  if
+    streaming_source
+    and last
+    and last.kind == "state"
+    and last.stop == #source + 1
+    and streaming_source:sub(-#last.value) == last.value
+  then
+    last.kind = "pending_state"
   end
   for i = #brackets, 1, -1 do
     current[#current + 1] =
@@ -262,7 +266,6 @@ function M.scan(source, unprefixed)
     tail = statement(current, source, #source + 1, unprefixed),
     consumed = consumed,
     incomplete = incomplete,
-    partial_state = partial_state,
   }
 end
 

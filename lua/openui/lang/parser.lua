@@ -76,7 +76,7 @@ local function static_non_component(entry, statements)
   return true
 end
 
-function Parser:build(statements, order, final, incomplete, has_text, pending, partial_state)
+function Parser:build(statements, order, final, incomplete, has_text)
   local output = program(final, incomplete, order)
   local entry = statements.root and "root" or nil
   local reads = {}
@@ -98,7 +98,7 @@ function Parser:build(statements, order, final, incomplete, has_text, pending, p
       output.state_names[name] = true
     end
     for _, ref in ipairs(reads[name]) do
-      if refs.is_state(ref) and not (stmt == pending and ref == partial_state) then
+      if refs.is_state(ref) then
         output.state_names[ref] = true
       end
     end
@@ -167,7 +167,7 @@ function Parser:update(final)
     offset, tail = 0, source
     self.statements, self.order = {}, {}
   end
-  local frame = syntax.scan(tail, self.unprefixed)
+  local frame = syntax.scan(tail, self.unprefixed, not final and self.source or nil)
   self.prefix = source:sub(1, offset + frame.consumed)
   for _, stmt in ipairs(frame.completed) do
     refs.put(self.statements, self.order, stmt)
@@ -177,24 +177,10 @@ function Parser:update(final)
     current[name], order[i] = self.statements[name], name
   end
   local pending = frame.tail
-  local partial_state
   if pending and (final or not frame.incomplete or not current[pending.name]) then
     refs.put(current, order, pending)
-    -- A state token at the raw chunk boundary can still grow on the next push.
-    local name = frame.partial_state
-    if not final and name and self.source:sub(-#name) == name then
-      partial_state = name
-    end
   end
-  return self:build(
-    current,
-    order,
-    final,
-    frame.incomplete,
-    source:find("%S") ~= nil,
-    pending,
-    partial_state
-  )
+  return self:build(current, order, final, frame.incomplete, source:find("%S") ~= nil)
 end
 
 function Parser:snapshot(final)

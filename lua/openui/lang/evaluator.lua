@@ -116,7 +116,7 @@ function Evaluator:evaluate(expr, ctx)
   if tag == "literal" then
     return expr.value
   end
-  if tag == "discard" then
+  if tag == "discard" or tag == "pending_state" then
     return nil
   end
   if tag == "ref" then
@@ -242,6 +242,9 @@ function Evaluator:component(expr, ctx)
   for _, param in ipairs(signature.params) do
     local name, prop_ctx = param.name, child(ctx, param.name)
     local prop = expr.props[name]
+    if prop and prop.tag == "pending_state" and signature.bindable[name] then
+      return nil
+    end
     local value
     if
       prop
