@@ -74,6 +74,127 @@ local function snapshot(root)
   view:close()
 end
 
+local function container_rows(source, max_width)
+  local runtime = lang.Runtime.new()
+  runtime:load("root = " .. source)
+  local view = View.new(runtime, { window = false, max_width = max_width })
+  local rows = lines(view)
+  view:close()
+  equal(#runtime.frame.errors, 0)
+  table.remove(rows)
+  table.remove(rows)
+  return rows
+end
+
+local function layout_columns(rows, text)
+  for y, row in ipairs(rows) do
+    local first = row:find(text, 1, true)
+    if first then
+      return { y, vim.fn.strdisplaywidth(row:sub(1, first - 1)) }
+    end
+  end
+  error("Missing " .. text .. " in " .. vim.inspect(rows))
+end
+
+local function stack_and_card_layout()
+  local children = '[TextContent("A"), TextContent("B")]'
+  for _, container in ipairs({
+    { name = "Stack", variant = "", width = 34, top = 1, left = 2 },
+    { name = "Card", variant = ', "clear"', width = 30, top = 0, left = 0 },
+  }) do
+    local function render(items, args)
+      return container_rows(
+        container.name .. "(" .. items .. container.variant .. ", " .. args .. ")",
+        container.width
+      )
+    end
+    for justify, columns in pairs({
+      start = { 0, 3 },
+      center = { 12, 15 },
+      ["end"] = { 24, 27 },
+      between = { 0, 27 },
+      around = { 6, 21 },
+      evenly = { 8, 19 },
+    }) do
+      local rows = render(children, ('"row", "l", "start", "%s"'):format(justify))
+      equal(layout_columns(rows, "A"), { 1 + container.top, columns[1] + container.left })
+      equal(layout_columns(rows, "B"), { 1 + container.top, columns[2] + container.left })
+      local column = render(children, ('"column", "l", "start", "%s"'):format(justify))
+      equal(layout_columns(column, "B"), { 3 + container.top, container.left })
+    end
+    for align, position in pairs({
+      start = { 0, 0 },
+      center = { 1, 13 },
+      ["end"] = { 2, 27 },
+      stretch = { 0, 0 },
+      baseline = { 0, 0 },
+    }) do
+      local row = render(
+        '[TextContent("A\\nB\\nC"), TextContent("R")]',
+        ('"row", "none", "%s"'):format(align)
+      )
+      equal(layout_columns(row, "R"), { 1 + container.top + position[1], 1 + container.left })
+      local column = render(children, ('"column", "2xl", "%s"'):format(align))
+      equal(layout_columns(column, "B"), { 4 + container.top, container.left + position[2] })
+      if align == "stretch" then
+        equal(vim.fn.strdisplaywidth(column[1 + container.top]), container.width - 2)
+      end
+    end
+  end
+end
+
+local function container_wrapping_and_boxes()
+  local children = '[TextContent("AAAAAAA"), TextContent("BBBBBBB"), TextContent("CCCCCCC")]'
+  local props = ', "row", "l", "start", "between", true)'
+  local stack = container_rows("Stack(" .. children .. props, 24)
+  local card = container_rows("Card(" .. children .. ', "card"' .. props, 24)
+  equal(layout_columns(stack, "BBBBBBB"), { 2, 11 })
+  equal(layout_columns(card, "BBBBBBB"), { 2, 13 })
+  equal(layout_columns(card, "CCCCCCC"), { 4, 2 })
+  local nowrap = container_rows("Stack(" .. children .. ', "row", "l")', 24)
+  equal(layout_columns(nowrap, "C")[1], 2)
+
+  local baseline = container_rows(
+    'Stack([Card([TextContent("A")]), TextContent("B")], "row", "none", "baseline")',
+    24
+  )
+  equal(layout_columns(baseline, "A")[1], 3)
+  equal(layout_columns(baseline, "B")[1], 3)
+
+  local stretched_row = container_rows(
+    'Stack([Card([TextContent("A")]), TextContent("B\\nC\\nD\\nE")], "row", "none", "stretch")',
+    24
+  )
+  equal(layout_columns(stretched_row, "╰"), { 5, 2 })
+  local stretched_column =
+    container_rows('Stack([Card([TextContent("A")])], "column", "none", "stretch")', 24)
+  equal(layout_columns(stretched_column, "╮ │"), { 2, 19 })
+end
+
+local function aligned_control()
+  local events = {}
+  local runtime = lang.Runtime.new(nil, {
+    on_event = function(event)
+      events[#events + 1] = event
+    end,
+  })
+  runtime:load([[
+root = Stack([TextContent("X\n界"), go], "row", "none", "end", "end")
+go = Button("OK", @ToAssistant("Aligned"))
+]])
+  local view = View.new(runtime, { max_width = 32 })
+  focus(view, "go")
+  local cursor = api.nvim_win_get_cursor(view.win)
+  equal(cursor[1], 3)
+  local row = lines(view)[cursor[1]]
+  equal(row:sub(cursor[2] + 1, cursor[2] + 6), "[ OK ]")
+  equal(vim.fn.strdisplaywidth(row:sub(1, cursor[2])), 22)
+  key("<CR>")
+  equal(#events, 1)
+  equal(events[1].humanFriendlyMessage, "Aligned")
+  view:close()
+end
+
 local function interaction(root, path)
   local directory = root .. "/" .. path
   local fixture = json.load(directory .. "/interactions.json")
@@ -1372,6 +1493,9 @@ function M.run(root)
         snapshot(root)
       end,
     },
+    { "Stack and Card align and justify on both axes", stack_and_card_layout },
+    { "container wrapping, baselines and stretched boxes", container_wrapping_and_boxes },
+    { "aligned keyboard control after wide characters", aligned_control },
     {
       "button actions",
       function()

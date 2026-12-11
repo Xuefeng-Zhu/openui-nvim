@@ -124,49 +124,133 @@ function M.vertical(blocks, gap)
   return out
 end
 
-function M.horizontal(blocks, gap)
-  local out, height, widths = {}, 0, {}
-  for i, block in ipairs(blocks) do
-    widths[i] = M.block_width(block)
-    height = math.max(height, #block)
+local function align_offset(align, free)
+  if align == "center" then
+    return math.floor(free / 2)
+  elseif align == "end" then
+    return free
   end
+  return 0
+end
+
+local function stretch_box(block, width, height)
+  local box = block.box
+  if box then
+    return M.box(box.content, width or box.width, box.highlight, { width = width, height = height })
+  end
+  return block
+end
+
+function M.column(blocks, width, gap, align)
+  if align ~= "center" and align ~= "end" and align ~= "stretch" then
+    return M.vertical(blocks, gap)
+  end
+  local aligned = {}
+  for i, block in ipairs(blocks) do
+    local free = math.max(0, width - M.block_width(block))
+    if align == "stretch" and free > 0 then
+      block = stretch_box(block, width)
+    end
+    local left = align_offset(align, free)
+    local rows = {}
+    for y, row in ipairs(block) do
+      rows[y] = M.pad(M.pad(row, M.row_width(row) + left, true), width)
+    end
+    aligned[i] = rows
+  end
+  return M.vertical(aligned, gap)
+end
+
+local function justify_offset(justify, free, index, count)
+  if justify == "between" and count > 1 then
+    return math.floor(free * (index - 1) / (count - 1))
+  elseif justify == "around" then
+    return math.floor(free * (2 * index - 1) / (2 * count))
+  elseif justify == "evenly" then
+    return math.floor(free * index / (count + 1))
+  end
+  return align_offset(justify, free)
+end
+
+local function baseline(block)
+  for i, row in ipairs(block) do
+    for _, span in ipairs(row) do
+      if not span.decorative and span.text:find("%S") then
+        return i - 1
+      end
+    end
+  end
+  return 0
+end
+
+function M.horizontal(blocks, gap, options)
+  options = options or {}
+  local items, height = {}, 0
+  local used, max_baseline = math.max(0, #blocks - 1) * gap, 0
+  for i, block in ipairs(blocks) do
+    local width = M.block_width(block)
+    local first_line = options.align == "baseline" and baseline(block) or 0
+    items[i] = { block = block, width = width, baseline = first_line }
+    used = used + width
+    max_baseline = math.max(max_baseline, first_line)
+  end
+  for _, item in ipairs(items) do
+    item.top = max_baseline - item.baseline
+    height = math.max(height, item.top + #item.block)
+  end
+  local justify = options.justify
+  local fill = justify and justify ~= "start" and (justify ~= "between" or #blocks > 1)
+  local free = fill and math.max(0, options.width - used) or 0
+  local previous = 0
+  for i, item in ipairs(items) do
+    local offset = justify_offset(justify, free, i, #blocks)
+    item.space = (" "):rep((i > 1 and gap or 0) + offset - previous)
+    previous = offset
+    if options.align == "stretch" and #item.block < height then
+      item.block = stretch_box(item.block, nil, height)
+    elseif options.align ~= "baseline" then
+      item.top = align_offset(options.align, height - #item.block)
+    end
+  end
+  local out = {}
   for y = 1, height do
     local row = {}
-    for i, block in ipairs(blocks) do
-      if i > 1 then
-        row[#row + 1] = M.span((" "):rep(gap))
+    for i, item in ipairs(items) do
+      if item.space ~= "" then
+        row[#row + 1] = M.span(item.space)
       end
-      local part = block[y] or {}
-      vim.list_extend(row, i < #blocks and M.pad(part, widths[i]) or part)
+      local part = item.block[y - item.top] or {}
+      vim.list_extend(row, i < #items and M.pad(part, item.width) or part)
     end
-    out[y] = row
+    out[y] = fill and M.pad(row, options.width) or row
   end
   return out
 end
 
 ---Pack blocks into as many rows as the available width requires.
-function M.flow(blocks, width, gap)
+function M.flow(blocks, width, gap, options)
   local groups, group, used = {}, {}, 0
   for _, block in ipairs(blocks) do
     local size = M.block_width(block)
     if #block > 0 then
       if #group > 0 and used + gap + size > width then
-        groups[#groups + 1] = M.horizontal(group, gap)
+        groups[#groups + 1] = M.horizontal(group, gap, options)
         group, used = {}, 0
       end
       used = used + (#group > 0 and gap or 0) + size
       group[#group + 1] = block
     end
   end
-  groups[#groups + 1] = M.horizontal(group, gap)
-  return M.vertical(groups)
+  groups[#groups + 1] = M.horizontal(group, gap, options)
+  return M.vertical(groups, options and options.row_gap)
 end
 
-function M.box(block, width, highlight)
+function M.box(block, width, highlight, size)
   if #block == 0 or width < 5 then
     return block
   end
-  local inner = math.max(1, M.block_width(block))
+  size = size or {}
+  local inner = math.max(1, M.block_width(block), (size.width or 0) - 4)
   local hl = highlight or "OpenUIBorder"
   local function border(text)
     local span = M.span(text, hl)
@@ -174,9 +258,10 @@ function M.box(block, width, highlight)
     return span
   end
   local out = { { border("╭" .. ("─"):rep(inner + 2) .. "╮") } }
-  for _, row in ipairs(block) do
+  out.box = { content = block, width = width, highlight = hl }
+  for y = 1, math.max(#block, (size.height or 0) - 2) do
     local line = { border("│ ") }
-    vim.list_extend(line, M.pad(row, inner))
+    vim.list_extend(line, M.pad(block[y] or {}, inner))
     line[#line + 1] = border(" │")
     out[#out + 1] = line
   end

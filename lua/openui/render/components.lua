@@ -95,16 +95,52 @@ local function row(ctx, items, render, gap, min_width)
   return L.vertical(groups, gap > 0 and 1 or 0)
 end
 
+local column_gaps = { none = 0, xs = 0, s = 0, m = 0, l = 1, xl = 1, ["2xl"] = 2 }
+local row_gaps = { none = 0, xs = 1, s = 1, m = 1, l = 2, xl = 3, ["2xl"] = 4 }
+
+local function container_row(ctx, node, gap, row_gap)
+  local p = node.props
+  local options = { width = ctx.width, align = p.align, justify = p.justify, row_gap = row_gap }
+  if p.wrap then
+    if node.type == "Stack" and p.justify == "between" then
+      options.justify = "start"
+    end
+    return L.flow(each(ctx, p.children, paint), ctx.width, gap, options)
+  end
+  if not json.is_array(p.children) then
+    return paint(ctx, p.children)
+  end
+
+  -- Reserve at least one cell per child even when a narrow terminal needs
+  -- additional rows. Within a row, give every child a share of the width.
+  local capacity = math.floor((ctx.width + gap) / (1 + gap))
+  local groups = {}
+  for first = 1, #p.children, capacity do
+    local count = math.min(capacity, #p.children - first + 1)
+    local available = ctx.width - (count - 1) * gap
+    local group = {}
+    for i = 1, count do
+      local width = math.floor(i * available / count) - math.floor((i - 1) * available / count)
+      local child = paint(narrow(ctx, width), p.children[first + i - 1])
+      if #child > 0 then
+        group[#group + 1] = child
+      end
+    end
+    groups[#groups + 1] = L.horizontal(group, gap, options)
+  end
+  return L.vertical(groups, row_gap)
+end
+
 local function container(ctx, node)
   local p = node.props
   local boxed = p.variant ~= "clear"
   local inside = boxed and narrow(ctx, L.inset(ctx.width)) or ctx
-  local gap = p.gap == "none" and 0 or (p.gap == "l" or p.gap == "xl" or p.gap == "2xl") and 2 or 1
+  local gap = column_gaps[p.gap] or column_gaps.m
   local block
   if p.direction == "row" then
-    block = row(inside, p.children, paint, gap, p.wrap == false and 9 or 17)
+    block = container_row(inside, node, row_gaps[p.gap] or row_gaps.m, gap)
   else
-    block = L.vertical(each(inside, p.children, paint), math.max(0, gap - 1))
+    block = L.column(each(inside, p.children, paint), inside.width, gap, p.align)
   end
   if p.title then
     block = L.vertical({ heading(inside, p.title), block })
