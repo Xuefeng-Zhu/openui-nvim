@@ -4,8 +4,6 @@
 
 **Stream an LLM response into keyboard-driven dashboards, forms, and charts in a native Neovim float.**
 
-![OpenUI dashboard streaming into a Neovim float (screenshot placeholder)](docs/media/hero.png)
-
 ## Try it in 60 seconds · no API key
 
 ```sh
