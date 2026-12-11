@@ -96,6 +96,16 @@ local function layout_columns(rows, text)
   error("Missing " .. text .. " in " .. vim.inspect(rows))
 end
 
+local function generic_children_omit_plain_data()
+  equal(container_rows('Stack([{note: "data"}, false, 0, "ok", null], "column", "none")', 40), {
+    "╭───────╮",
+    "│ false │",
+    "│ 0     │",
+    "│ ok    │",
+    "╰───────╯",
+  })
+end
+
 local function stack_and_card_layout()
   local children = '[TextContent("A"), TextContent("B")]'
   for _, container in ipairs({
@@ -1685,6 +1695,7 @@ function M.run(root)
         snapshot(root)
       end,
     },
+    { "generic children omit plain data", generic_children_omit_plain_data },
     { "Stack and Card align and justify on both axes", stack_and_card_layout },
     { "container wrapping, baselines and stretched boxes", container_wrapping_and_boxes },
     { "aligned keyboard control after wide characters", aligned_control },

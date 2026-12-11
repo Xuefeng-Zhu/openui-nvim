@@ -629,7 +629,11 @@ paint = function(ctx, value)
   if json.is_array(value) then
     return L.vertical(each(ctx, value, paint))
   end
-  return text(ctx, value)
+  local kind = type(value)
+  if kind == "string" or kind == "number" or kind == "boolean" then
+    return text(ctx, value)
+  end
+  return {}
 end
 
 local tool_indicators = {
