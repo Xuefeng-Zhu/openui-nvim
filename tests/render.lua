@@ -1425,6 +1425,94 @@ data = Query("read", {}, {text: "Waiting"})
   assert(ok, err)
 end
 
+local function completion_over_loopback()
+  for _, complete in ipairs({ false, true }) do
+    local server, client, session = assert(vim.uv.new_tcp()), nil, nil
+    local calls = 0
+    local ok, err = xpcall(function()
+      assert(server:bind("127.0.0.1", 0))
+      local source = [[
+root = Stack([TextContent("Partial UI"), Input("name", "Name"), button, TextContent(q.message)])
+button = Button("Change", @Set($changed, true))
+q = Query("observe", {}, {message: "Query default"})
+]]
+      local delta = vim.json.encode({ choices = { { index = 0, delta = { content = source } } } })
+      assert(server:listen(1, function(accept_error)
+        assert(not accept_error, accept_error)
+        client = assert(vim.uv.new_tcp())
+        assert(server:accept(client))
+        assert(client:read_start(function(read_error, request)
+          assert(not read_error, read_error)
+          if request then
+            client:read_stop()
+            client:write(
+              "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n"
+                .. "data: "
+                .. delta
+                .. "\n\n"
+            )
+          end
+        end))
+      end))
+      session = chat.open("Show UI", {
+        base_url = "http://127.0.0.1:" .. server:getsockname().port,
+        api_key = "",
+        timeout = 5,
+        runtime = {
+          tools = {
+            observe = function()
+              calls = calls + 1
+              return { message = "Query complete" }
+            end,
+          },
+        },
+      })
+      assert(vim.wait(2000, function()
+        return content(session.view):find("Partial UI", 1, true) ~= nil
+      end, 5))
+      assert(session.active and not session.runtime.program.final)
+      equal(calls, 0)
+      if complete then
+        client:write("data: [DONE]\n\n")
+      end
+      client:shutdown(function()
+        client:close()
+      end)
+      assert(vim.wait(2000, function()
+        return not session.active
+      end, 5))
+      equal(session.runtime.program.final, complete)
+      equal(calls, complete and 1 or 0)
+      assert(content(session.view):find("Partial UI", 1, true))
+      if complete then
+        assert(content(session.view):find("Query complete", 1, true))
+        focus(session.view, "button")
+        key("<CR>")
+        equal(session.runtime.state["$changed"], true)
+      else
+        assert(content(session.view):find("Query default", 1, true))
+        assert(
+          content(session.view):find(
+            "Completion stream ended before the provider finished",
+            1,
+            true
+          )
+        )
+        equal(#session.view.controls, 0)
+        equal(#session.messages, 0)
+      end
+    end, debug.traceback)
+    if session then
+      session:close()
+    end
+    if client and not client:is_closing() then
+      client:close()
+    end
+    server:close()
+    assert(ok, err)
+  end
+end
+
 local function coalesced_burst()
   local system = vim.system
   local stdout, finish, session
@@ -1573,6 +1661,7 @@ function M.run(root)
     { "completed chat edits, transport failure and cancellation", chat_edits },
     { "SSE decoding", sse },
     { "health check detects the minimum curl version", health_checks_curl_version },
+    { "loopback SSE completion and premature EOF", completion_over_loopback },
     { "512-child SSE burst and intermediate paint", coalesced_burst },
   }
   local result = { name = "Neovim renderer and streaming", passed = 0, total = #cases }

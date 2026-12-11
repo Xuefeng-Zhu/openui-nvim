@@ -205,6 +205,7 @@ function Session:_begin(title, edit)
   self.active = active
   self.view:set_status(title)
   if not edit then
+    self.source = nil
     active.parser = lang.StreamingParser.new(self.runtime.library)
     self.runtime:load(active.parser:push(""))
   end
@@ -252,7 +253,7 @@ function Session:_finish(active, title, err)
       self.runtime:apply_patch(table.concat(active.pending))
       self.source = self.runtime.source or self.source
     end
-  else
+  elseif not err then
     local parser = active.parser
     self.source = source_text.content(parser.source, true)
     self.runtime:load(parser:finish(), self.source)

@@ -6,11 +6,12 @@ local values = require("openui.lang.values")
 local M = {}
 
 function M.region(ctx, key, label, activate, during_stream)
+  local streaming = not ctx.runtime.program.final
   return {
     key = ctx.scope .. "/" .. (ctx.form or "") .. "/" .. key,
     label = vim.trim(label) ~= "" and label or key,
     activate = activate,
-    disabled = not during_stream and not ctx.runtime.program.final,
+    disabled = streaming and (not during_stream or ctx.view.error ~= nil),
   }
 end
 
@@ -30,7 +31,12 @@ end
 function M.writer(ctx, field)
   local runtime, epoch = ctx.runtime, ctx.runtime.epoch
   return function(value)
-    if value ~= nil and not ctx.view.closed and runtime.epoch == epoch then
+    if
+      value ~= nil
+      and not ctx.view.closed
+      and runtime.epoch == epoch
+      and (runtime.program.final or not ctx.view.error)
+    then
       runtime:write_field(field, value, ctx.form)
       ctx.view:refresh()
     end
