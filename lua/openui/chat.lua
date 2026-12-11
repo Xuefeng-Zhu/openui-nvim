@@ -88,8 +88,13 @@ end
 function Session:_cancel()
   local active = self.active
   self.active = nil
-  if active and active.cancel then
-    active.cancel()
+  if active then
+    if active.cancel_flush then
+      active.cancel_flush()
+    end
+    if active.cancel then
+      active.cancel()
+    end
   end
 end
 
@@ -168,20 +173,43 @@ function M.patch(path)
 end
 
 function Session:_begin(title)
-  local active = { parser = lang.StreamingParser.new(self.runtime.library) }
+  local active = { parser = lang.StreamingParser.new(self.runtime.library), pending = {} }
   self.active = active
   self.view:set_status(title)
   self.runtime:load(active.parser:push(""))
   return active
 end
 
-function Session:_chunk(active, text)
-  if self.active == active then
+function Session:_flush(active)
+  if active.cancel_flush then
+    active.cancel_flush()
+    active.cancel_flush = nil
+  end
+  if self.active == active and #active.pending > 0 then
+    local text = table.concat(active.pending)
+    active.pending = {}
     self.runtime:load(active.parser:push(text))
   end
 end
 
+function Session:_chunk(active, text)
+  if self.active ~= active then
+    return
+  end
+  active.pending[#active.pending + 1] = text
+  if not active.cancel_flush then
+    -- Coalesce a burst of SSE events before evaluating and scheduling a paint.
+    active.cancel_flush = after(16, function()
+      self:_flush(active)
+    end)
+  end
+end
+
 function Session:_finish(active, title, err)
+  if self.active ~= active then
+    return false
+  end
+  self:_flush(active)
   if self.active ~= active then
     return false
   end

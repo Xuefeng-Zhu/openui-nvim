@@ -1011,6 +1011,66 @@ local function sse()
   equal(output, { "first\nsecond", "[DONE]" })
 end
 
+local function coalesced_burst()
+  local system = vim.system
+  local stdout, finish, session
+  vim.system = function(_, opts, done)
+    stdout, finish = opts.stdout, done
+    return {
+      is_closing = function()
+        return true
+      end,
+    }
+  end
+  local function send(text)
+    local events = {}
+    for i = 1, #text, 16 do
+      local delta = { choices = { { index = 0, delta = { content = text:sub(i, i + 15) } } } }
+      events[#events + 1] = "data: " .. vim.json.encode(delta) .. "\n\n"
+    end
+    stdout(nil, table.concat(events))
+  end
+  local ok, err = xpcall(function()
+    local names, declarations = {}, {}
+    for i = 1, 512 do
+      names[i] = "item" .. i
+      declarations[i] = names[i] .. ' = TextContent("Row ' .. i .. '")\n'
+    end
+    local first = "root = Stack(["
+      .. table.concat(names, ",")
+      .. "])\n"
+      .. table.concat(declarations, "", 1, 256)
+    local last = table.concat(declarations, "", 257, 512)
+    session = chat.open("Show rows", { window = { window = false }, api_key = "" })
+    local frames = 0
+    session.runtime:subscribe(function()
+      frames = frames + 1
+    end)
+    send(first)
+    assert(vim.wait(2000, function()
+      return content(session.view):find("Row 256", 1, true) ~= nil
+    end, 5))
+    assert(session.active and not session.runtime.program.final)
+    assert(not content(session.view):find("Row 512", 1, true))
+    equal(frames, 1)
+    send(last)
+    stdout(nil, "data: [DONE]\n\n")
+    finish({ code = 0 })
+    assert(vim.wait(2000, function()
+      return session.runtime.program.final
+    end, 5))
+    equal(session.source, first .. last)
+    equal(frames, 3)
+    assert(content(session.view):find("Row 512", 1, true))
+    equal(#session.runtime.frame.errors, 0)
+  end, debug.traceback)
+  vim.system = system
+  if session then
+    session:close()
+  end
+  assert(ok, err)
+end
+
 function M.run(root)
   local cases = {
     {
@@ -1088,6 +1148,7 @@ function M.run(root)
     { "follow-up and URLs", conversation },
     { "tool-enabled chat prompt", tool_prompt },
     { "SSE decoding", sse },
+    { "512-child SSE burst and intermediate paint", coalesced_burst },
   }
   local result = { name = "Neovim renderer and streaming", passed = 0, total = #cases }
   for _, case in ipairs(cases) do

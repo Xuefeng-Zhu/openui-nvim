@@ -29,6 +29,20 @@ function cases.partial_frames_and_redefinitions(library)
   assert(#frame.root.props.children == 1 and frame.root.props.children[1].props.text == "new")
 end
 
+function cases.late_fence_and_ternary_invalidate_the_prefix(library)
+  local stream = lang.StreamingParser.new(library)
+  stream:push('root = Stack([item])\nitem = Text("before")\nignored = 1')
+  local fenced = '\n```openui\nroot = Text("fenced")\n```'
+  local frame = lang.Runtime.new(library):load(stream:push(fenced))
+  assert(frame.root.props.text == "fenced" and not frame.program.statements.item)
+
+  stream = lang.StreamingParser.new(library)
+  stream:push('root = Text("old")\n/')
+  local frame2 =
+    lang.Runtime.new(library):load(stream:push('/ continuation\n? Text("new") : Text("other")\n'))
+  assert(frame2.root.props.text == "new")
+end
+
 function cases.marker_and_utf8_splits(library)
   local text = 'root = Text("old")]]>openui:content?library=test\r\n'
     .. 'root = Text("réservé 📝")\r\n]]>openui:context\r\nroot = Text("ignore")\r\n]]>openui:end'
