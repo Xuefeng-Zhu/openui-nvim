@@ -328,8 +328,8 @@ title = TextContent(]]
   end
 
   local parser = lang.StreamingParser.new()
-  local snapshot = parser:push('root = TextContent("$dish" + $dish')
-  equal(snapshot.state_names, {})
+  local partial = parser:push('root = TextContent("$dish" + $dish')
+  equal(partial.state_names, {})
   equal(parser:finish().state_names, { ["$dish"] = true })
   parser = lang.StreamingParser.new()
   equal(parser:push("root = TextContent($dish + $dish").state_names, { ["$dish"] = true })
@@ -666,6 +666,52 @@ local function installed_help_and_example(root)
   vim.o.packpath, vim.o.runtimepath = packpath, runtimepath
   vim.cmd.cd(cwd)
   vim.fn.delete(temp, "rf")
+  assert(ok, err)
+end
+
+local function health_checks_curl_version()
+  local health, system, executable = vim.health, vim.system, vim.fn.executable
+  local reports, version, installed = {}, "", true
+  vim.health = {
+    start = function() end,
+    info = function() end,
+    error = function(message)
+      error(message)
+    end,
+    warn = function(message)
+      reports[#reports + 1] = message
+    end,
+    ok = function(message)
+      if message:match("^curl ") then
+        reports[#reports + 1] = message
+      end
+    end,
+  }
+  vim.fn.executable = function(command)
+    equal(command, "curl")
+    return installed and 1 or 0
+  end
+  vim.system = function(args)
+    equal(args, { "curl", "--version" })
+    return {
+      wait = function()
+        return { code = 0, stdout = "curl " .. version .. " (test)\n" }
+      end,
+    }
+  end
+  local ok, err = xpcall(function()
+    local check = require("openui.health").check
+    version = "7.75.0"
+    check()
+    assert(reports[1]:find("too old", 1, true))
+    version = "7.76.0"
+    check()
+    assert(reports[2]:find("is available", 1, true))
+    installed = false
+    check()
+    assert(reports[3]:find("work offline", 1, true))
+  end, debug.traceback)
+  vim.health, vim.system, vim.fn.executable = health, system, executable
   assert(ok, err)
 end
 
@@ -1243,6 +1289,7 @@ function M.run(root)
     { "tool-enabled chat prompt", tool_prompt },
     { "completed chat edits, transport failure and cancellation", chat_edits },
     { "SSE decoding", sse },
+    { "health check detects the minimum curl version", health_checks_curl_version },
     { "512-child SSE burst and intermediate paint", coalesced_burst },
   }
   local result = { name = "Neovim renderer and streaming", passed = 0, total = #cases }
