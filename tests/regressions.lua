@@ -52,6 +52,31 @@ $reset = "new"
   assert(frame.root.props.text == "new|new|next|new")
 end
 
+function cases.throwing_observers_do_not_abort_delivery(library)
+  local first, second, delivered_errors = 0, {}, {}
+  local runtime = lang.Runtime.new(library, {
+    on_errors = function(errors)
+      delivered_errors[#delivered_errors + 1] = errors
+      error("error observer failed")
+    end,
+  })
+  local unsubscribe = runtime:subscribe(function()
+    first = first + 1
+    error("frame observer failed")
+  end)
+  runtime:subscribe(function(frame)
+    second[#second + 1] = frame
+  end)
+  local frame = runtime:load('root = Stack([Text("first"), MadeUp()])')
+  assert(first == 1 and second[1] == frame and #delivered_errors == 1)
+  assert(frame.root.props.children[1].props.text == "first")
+  assert(#delivered_errors[1] == 1 and delivered_errors[1][1].code == "unknown-component")
+  unsubscribe()
+  frame = runtime:apply_patch('root = Text("second")')
+  assert(first == 1 and second[2] == frame and #delivered_errors == 2)
+  assert(frame.root.props.text == "second" and #delivered_errors[2] == 0)
+end
+
 function cases.partial_frames_and_redefinitions(library)
   local stream = lang.StreamingParser.new(library)
   local runtime = lang.Runtime.new(library)

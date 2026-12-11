@@ -102,7 +102,7 @@ function Runtime:publish_errors(errors)
   end
   self.last_errors = json.copy(errors)
   if self.options.on_errors then
-    self.options.on_errors(errors)
+    pcall(self.options.on_errors, errors)
   end
 end
 
@@ -300,7 +300,7 @@ function Runtime:render()
   end
   for _, subscription in ipairs(listeners) do
     if subscription.listener then
-      subscription.listener(self.frame)
+      pcall(subscription.listener, self.frame)
     end
   end
   if self.frame.program.final then
