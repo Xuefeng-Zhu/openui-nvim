@@ -41,17 +41,34 @@ form response, writes an input, and dispatches its button action.
 | --- | ---: |
 | OpenUI Lang 1.0 level 1 programs | 59 / 59 |
 | OpenUI Lang 1.0 level 2 headless interactions | 12 / 12 |
-| Streaming fixtures | 4 / 4 |
-| Language regressions | 17 / 17 |
+| Streaming split replays | 7 / 7 |
+| Language regressions | 22 / 22 |
 | Neovim renderer and streaming | 37 / 37 |
 | Upstream fixture file inventory and bytes | 144 / 144 |
 | Standalone LuaJIT core | 1 / 1 |
 
-Stable Neovim 0.13.0 and nightly 0.14.0-dev passed these checks.
-The streaming suite checked 410 chunkings, covering every byte split and
-one-byte-at-a-time input. The test runner also launches `luajit tests/standalone.lua`
-when `luajit` is on `PATH`. Fixture integrity runs when the sibling OpenUI
-checkout is available.
+The a63 checks ran on Neovim 0.13.0. The split runner replayed 671 chunkings
+into persistent runtimes and compared the final program, root, store, query
+arguments, and events with batch. It covers every byte split of the four
+official fixtures and two late-fence programs, plus sampled splits and a
+line-by-line replay of the published sign-up form. Fixture integrity runs
+when the sibling OpenUI checkout is available.
+
+## a63 findings shared with upstream
+
+These findings were skipped under the renderer-specific scope.
+
+- **#1.** Patch merge starts reachability at the root and state declarations,
+  so an independent query can be pruned. [Lang Core merge](https://github.com/thesysdev/openui/blob/1d57534/packages/lang-core/src/parser/merge.ts#L45)
+- **#3.** React Button also gates form validation on primary styling.
+  [React Button](https://github.com/thesysdev/openui/blob/1d57534/packages/react-ui/src/genui-lib/Button/index.tsx#L42)
+- **#5.** Polling and existing tool actions can run during a pending edit.
+  [React runtime hook](https://github.com/thesysdev/openui/blob/1d57534/packages/react-lang/src/hooks/useOpenUIState.ts#L216),
+  [Lang Core query manager](https://github.com/thesysdev/openui/blob/1d57534/packages/lang-core/src/runtime/queryManager.ts#L433)
+- **#6.** React's `@Set` and `@Reset` write the store while existing field
+  errors remain in the form's validation state.
+  [React action handlers](https://github.com/thesysdev/openui/blob/1d57534/packages/react-lang/src/hooks/useOpenUIState.ts#L399),
+  [React form validation](https://github.com/thesysdev/openui/blob/1d57534/packages/react-lang/src/hooks/useFormValidation.ts#L25)
 
 ## Neovim renderer
 

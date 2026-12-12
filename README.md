@@ -223,6 +223,41 @@ Save this as `note.openui`, run `:OpenUIFile note.openui`, and activate **Record
 root = NoteCard("Observatory log", @RecordNote("The telescope is ready."))
 ```
 
+## Add a custom function
+
+Define the parameters and return type in `schema.functions`, then supply a Lua implementation under `runtime.functions` with the same name. The implementation receives a table of named arguments. Pass the positional order to `LibrarySpec.from_table`.
+
+```lua
+local openui = require("openui")
+local LibrarySpec = openui.lang.LibrarySpec
+local spec = require("openui.lang.json").copy(LibrarySpec.default().spec)
+
+spec.schema.functions = spec.schema.functions or {}
+spec.schema.functions.Scale = {
+  params = {
+    type = "object",
+    properties = { value = { type = "number" }, factor = { type = "number", default = 2 } },
+    required = { "value" },
+  },
+  returns = { type = "number" },
+}
+
+openui.setup({
+  library = LibrarySpec.from_table(spec, { Scale = { "value", "factor" } }),
+  runtime = {
+    functions = {
+      Scale = function(args)
+        return args.value * args.factor
+      end,
+    },
+  },
+})
+```
+
+Open a file containing `root = TextContent("Scaled: " + @Scale(21))` to see
+`Scaled: 42`. The runtime checks the argument and return types against the
+schema.
+
 ## OpenUI Lang 1.0 spec coverage
 
 The language core implements all 14 built-in functions, all five built-in actions, and all nine form validation rules. The same runtime handles state bindings, form scopes, queries, mutations, and custom actions in the float and in the headless fixtures. [OpenUI Lang 1.0 specification](https://github.com/thesysdev/openui/blob/1d57534/spec/language.md), [renderer gap review](GAP_REVIEW.md)
@@ -231,15 +266,15 @@ The language core implements all 14 built-in functions, all five built-in action
 | --- | ---: |
 | Level 1 program fixtures | 59 / 59 |
 | Level 2 headless interaction fixtures | 12 / 12 |
-| Streaming fixtures across 410 chunkings | 4 / 4 |
-| Language regressions | 17 / 17 |
+| Streaming split replays across 671 chunkings | 7 / 7 |
+| Language regressions | 22 / 22 |
 | Neovim renderer and streaming, including all three bundled `.openui` files | 37 / 37 |
 | Upstream fixture inventory and byte comparison | 144 / 144 |
 | Standalone LuaJIT core | 1 / 1 |
 
 ### Streaming behavior
 
-Completed statements are reused between chunks. During rendering, unresolved array entries are omitted until their references resolve, and a component waits if a required prop is still pending. Queries and mutations wait until the stream completes. The finalized result matches batch parsing. The fixtures exercise every byte boundary and one-byte-at-a-time input. [OpenUI Lang §4.5](https://github.com/thesysdev/openui/blob/1d57534/spec/language.md#4-streaming)
+Completed statements are reused between chunks. During rendering, unresolved array entries are omitted until their references resolve, and a component waits if a required prop is still pending. During an initial stream, queries and mutations wait for completion. The split runner compares the finalized program, root, store, tool arguments, and event payloads with batch. It exercises every byte boundary for the four official fixtures and both late-fence cases, with sampled splits for the published sign-up form. [OpenUI Lang §4.5](https://github.com/thesysdev/openui/blob/1d57534/spec/language.md#4-streaming)
 
 The renderer coalesces paints on a 40 ms timer by default, updates the changed line range, and reuses extmarks by component identity and occurrence. Focus follows a control when its position changes, and a selected tab survives an earlier sibling arriving. The final frame paints immediately. Query defaults or last good data stay visible during refresh, and failed queries and mutations expose a keyboard retry control.
 

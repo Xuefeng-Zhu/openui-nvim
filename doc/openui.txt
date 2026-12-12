@@ -248,4 +248,40 @@ dispatched event and session. For example >lua
 A program can now attach @RecordNote("Hello") to a Button. Custom action
 events also reach the on_action callback.
 
+CUSTOM FUNCTIONS                                      *openui-custom-functions*
+
+Add function metadata to schema.functions in a LibrarySpec and provide a Lua
+implementation in runtime.functions under the same name. The Lua function
+receives named arguments. LibrarySpec.from_table takes the positional order. >lua
+    local openui = require("openui")
+    local LibrarySpec = openui.lang.LibrarySpec
+    local spec = require("openui.lang.json").copy(LibrarySpec.default().spec)
+
+    spec.schema.functions = spec.schema.functions or {}
+    spec.schema.functions.Scale = {
+      params = {
+        type = "object",
+        properties = {
+          value = { type = "number" },
+          factor = { type = "number", default = 2 },
+        },
+        required = { "value" },
+      },
+      returns = { type = "number" },
+    }
+    openui.setup({
+      library = LibrarySpec.from_table(spec, { Scale = { "value", "factor" } }),
+      runtime = {
+        functions = {
+          Scale = function(args)
+            return args.value * args.factor
+          end,
+        },
+      },
+    })
+<
+Open a file containing root = TextContent("Scaled: " + @Scale(21)) to see
+"Scaled: 42". The runtime checks arguments and return values against the
+schema.
+
  vim:tw=78:ts=8:noet:ft=help:norl:
