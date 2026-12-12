@@ -43,7 +43,7 @@ form response, writes an input, and dispatches its button action.
 | OpenUI Lang 1.0 level 2 headless interactions | 12 / 12 |
 | Streaming split replays | 7 / 7 |
 | Language regressions | 22 / 22 |
-| Neovim renderer and streaming | 37 / 37 |
+| Neovim renderer and streaming | 38 / 38 |
 | Upstream fixture file inventory and bytes | 144 / 144 |
 | Standalone LuaJIT core | 1 / 1 |
 
@@ -86,7 +86,7 @@ range and reuses node extmark IDs by component identity and occurrence.
 Keyboard focus follows the same control when it moves, and stored field
 values survive edits and patches.
 
-The float displays query and mutation lifecycle text, keyboard retry controls,
+The float displays query and mutation lifecycle text, keyboard query retry controls,
 inline validation errors, and a diagnostic count. File previews publish parser
 diagnostics on the source buffer through the `openui.source` namespace.
 `:OpenUIDescribe` opens a plain-text view with labelled controls and the

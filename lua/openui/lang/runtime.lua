@@ -262,9 +262,14 @@ function Runtime:tool_status(name)
   return self.tools:lifecycle(name)
 end
 
----Retry a failed tool once, using its current arguments.
+---Refetch a failed query once, using its current arguments.
 function Runtime:retry_tool(name)
-  if self:tool_status(name) ~= "error" or not self.tools.enabled or not self.program.final then
+  if
+    not self.tools.queries[name]
+    or self:tool_status(name) ~= "error"
+    or not self.tools.enabled
+    or not self.program.final
+  then
     return false
   end
   self.tools:run(name, function() end)

@@ -911,7 +911,8 @@ save = Mutation("save", {})
   requests.save(nil, "Write unavailable")
   expect("Mutation save: Failed")
   expect("Write unavailable")
-  focus(view, "retry/save")
+  assert(not content(view):find("Retry save", 1, true))
+  focus(view, "button")
   key("<CR>")
   expect("Mutation save: Loading")
   requests.save({ saved = true })
@@ -919,6 +920,65 @@ save = Mutation("save", {})
   assert(not content(view):find("Write unavailable", 1, true))
   view:close()
   runtime:close()
+end
+
+local function mutation_resubmission_validates_and_runs_plan()
+  local calls, runtime = {}, nil
+  runtime = lang.Runtime.new(nil, {
+    tools = {
+      listTickets = function()
+        calls[#calls + 1] = { "list", runtime.state["$title"] }
+        return {}
+      end,
+      createTicket = function(args)
+        calls[#calls + 1] = { "create", args }
+        if args.title == "First" then
+          return nil, "Create unavailable"
+        end
+        return {}
+      end,
+    },
+  })
+  runtime:load([[
+$title = ""
+$priority = "medium"
+root = Form("create", Buttons([submit]), [FormControl("Title", title)])
+title = Input("title", "Title", "text", {required: true}, $title)
+submit = Button("Create", Action([@Run(createResult), @Run(tickets), @Reset($title, $priority)]))
+tickets = Query("listTickets", {}, {})
+createResult = Mutation("createTicket", {title: $title, priority: $priority})
+]])
+  runtime:start()
+  local view = View.new(runtime)
+  local ok, err = xpcall(function()
+    local function submit()
+      focus(view, "submit")
+      key("<CR>")
+    end
+
+    lang.interactions.write(runtime, "title", "First")
+    submit()
+    equal(calls, { { "list", "" }, { "create", { title = "First", priority = "medium" } } })
+    equal(runtime.state["$title"], "First")
+    assert(content(view):find("Create unavailable", 1, true))
+    assert(not content(view):find("Retry createResult", 1, true))
+
+    calls = {}
+    lang.interactions.write(runtime, "title", "")
+    assert(not runtime:retry_tool("createResult"))
+    submit()
+    equal(calls, {})
+    assert(content(view):find("This field is required", 1, true))
+
+    lang.interactions.write(runtime, "title", "Second")
+    runtime:set_state("$priority", "high")
+    submit()
+    equal(calls, { { "create", { title = "Second", priority = "high" } }, { "list", "Second" } })
+    equal(runtime.state, { ["$title"] = "", ["$priority"] = "medium" })
+  end, debug.traceback)
+  view:close()
+  runtime:close()
+  assert(ok, err)
 end
 
 local function panels_and_unknown()
@@ -1801,7 +1861,11 @@ function M.run(root)
     { "native URL and pattern validation matches Lang Core cases", url_and_pattern_validation },
     { "keyboard focus and plain-text description without true color", accessibility },
     { "theme in light and dark with terminal colors", themed_float },
-    { "query and mutation lifecycle with keyboard retry", tools_in_float },
+    { "tool lifecycle and keyboard query retry", tools_in_float },
+    {
+      "mutation resubmission validates and runs the entire plan",
+      mutation_resubmission_validates_and_runs_plan,
+    },
     { "panels and unknown components", panels_and_unknown },
     { "streaming state submission", streaming_state_submission },
     { "choices, switches, slider and table edits", choices_and_table },

@@ -97,8 +97,8 @@ Checkboxes and switches toggle directly. Enter also changes tabs, expands
 steps and accordion sections, and edits cells in an EditableTable. The >
 marker identifies the focused control. Validation errors appear below their
 fields and block submission. Query and mutation status appears below the
-content. Focus [ Retry name ] and press Enter to retry a failed tool with
-its current arguments.
+content. Focus [ Retry name ] and press Enter to refetch a failed query.
+To retry a failed mutation, activate the original control again.
 
 Images appear as alt text. Charts use Unicode bars, sparklines, or coordinates.
 Markdown text supports headings, lists, quotes, emphasis, code, and link

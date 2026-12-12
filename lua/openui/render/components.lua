@@ -682,9 +682,10 @@ local function tool_status(ctx, program)
     local status = ctx.runtime:tool_status(name)
     local indicator = tool_indicators[status]
     if indicator then
-      local kind = program.statements[name].kind == "query" and "Query " or "Mutation "
+      local is_query = program.statements[name].kind == "query"
+      local kind = is_query and "Query " or "Mutation "
       reports[#reports + 1] = text(ctx, kind .. name .. ": " .. indicator[1], indicator[2])
-      if status == "error" then
+      if status == "error" and is_query then
         local region = controls.region(ctx, "retry/" .. name, "Retry " .. name, function()
           ctx.runtime:retry_tool(name)
         end)
