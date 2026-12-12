@@ -387,6 +387,9 @@ function Evaluator:call(expr, ctx)
   end
   local params = self:parameters(expr, signature, ctx, action ~= nil)
   if not params then
+    if action then
+      return model.new("action", { steps = {} })
+    end
     return NULL
   end
   if action then

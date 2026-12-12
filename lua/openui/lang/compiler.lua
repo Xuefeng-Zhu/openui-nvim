@@ -214,9 +214,12 @@ function Compiler:call(call, position, top)
       for i = 1, math.min(#call.args, #signature.params) do
         args[i] = self:expr(call.args[i])
       end
-      local values, failed =
-        self:parameters(call, args, signature, self.library.actions[name] ~= nil)
+      local action = self.library.actions[name] ~= nil
+      local values, failed = self:parameters(call, args, signature, action)
       if failed then
+        if action then
+          return { tag = "call", name = "Action", args = { { tag = "array", items = {} } } }
+        end
         return literal(json.null)
       end
       for i, parameter in ipairs(signature.params) do

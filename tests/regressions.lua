@@ -3,6 +3,37 @@ local json = require("openui.lang.json")
 
 local cases = {}
 
+function cases.invalid_custom_actions_do_not_send_the_button_label(library)
+  local spec = json.copy(library.spec)
+  spec.schema.actions.RecordNote = {
+    params = {
+      type = "object",
+      properties = { text = { type = "string" }, format = { type = "string", default = "plain" } },
+      required = { "text" },
+    },
+  }
+  local custom = lang.LibrarySpec.from_table(spec, { RecordNote = { "text", "format" } })
+  local events = {}
+  local runtime = lang.Runtime.new(custom, {
+    on_event = function(event)
+      events[#events + 1] = event
+    end,
+  })
+  local frame = runtime:load([[
+root = Stack([badLiteral, unset, actionless])
+badLiteral = Button("Save", @RecordNote("OK", 123))
+unset = Button("Save", @RecordNote($missing))
+actionless = Button("Send")
+]])
+  assert(#frame.errors == 1 and frame.errors[1].code == "type-mismatch")
+  assert(lang.interactions.click(runtime, "badLiteral"))
+  assert(lang.interactions.click(runtime, "unset"))
+  assert(#events == 0)
+  assert(lang.interactions.click(runtime, "actionless"))
+  assert(#events == 1 and events[1].type == "continue_conversation")
+  assert(events[1].humanFriendlyMessage == "Send")
+end
+
 function cases.empty_patch_preserves_source_and_frame(library)
   local source = '  # Keep this comment\r\nroot = Text("Original")\r\nspare = 42\r\n\r\n'
   local runtime = lang.Runtime.new(library)
