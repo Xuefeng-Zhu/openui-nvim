@@ -1164,7 +1164,7 @@ local function example_commands(root)
     vim.cmd.cd(temp)
     vim.opt.runtimepath:prepend(project)
     vim.cmd.runtime("plugin/openui.lua")
-    local names = { "contact", "dashboard", "observatory", "streaming" }
+    local names = { "contact", "dashboard", "hello", "observatory", "streaming" }
     equal(vim.fn.getcompletion("OpenUIExample ", "cmdline"), names)
     equal(vim.fn.getcompletion("OpenUIExample obs", "cmdline"), { "observatory" })
 
@@ -1183,6 +1183,13 @@ local function example_commands(root)
       assert(content(replay.view):find("Observatory Status", 1, true))
       replay:close()
     end
+    vim.cmd("OpenUIExample hello")
+    local hello = assert(chat.current())
+    assert(content(hello.view):find("Hello", 1, true))
+    equal(#hello.runtime.frame.errors, 0)
+    hello:close()
+    api.nvim_buf_delete(vim.fn.bufnr(project .. "examples/hello.openui"), { force = true })
+
     vim.cmd("OpenUIExample contact")
     check_preview()
     vim.cmd("OpenUIExample observatory")
@@ -1915,6 +1922,50 @@ local function coalesced_burst()
   assert(ok, err)
 end
 
+local function offline_pickup(root)
+  local input, notify = vim.ui.input, vim.notify
+  local session = dofile(root .. "/../../../examples/pickup.lua")
+  local view, runtime = session.view, session.runtime
+  local ok, err = xpcall(function()
+    local calls = {}
+    local tools = runtime.tools.provider
+    local read, save = tools.readNote, tools.saveNote
+    tools.readNote = function()
+      calls[#calls + 1] = "read"
+      return read()
+    end
+    tools.saveNote = function(args)
+      calls[#calls + 1] = "write " .. args.text
+      return save(args)
+    end
+    assert(vim.wait(2000, function()
+      return not runtime.program.final and content(view):find("Pickup notes", 1, true)
+    end, 10))
+    assert(vim.wait(3000, function()
+      return runtime.program.final
+    end, 10))
+    equal(calls, { "read" })
+    local messages = {}
+    vim.notify = function(message)
+      messages[#messages + 1] = message
+    end
+    vim.ui.input = function(_, callback)
+      callback("Reception")
+    end
+    key("gg<Tab><CR>")
+    equal(runtime.state["$note"], "Reception")
+    assert(content(view):find("Saved note: None", 1, true))
+    key("<Tab><CR>")
+    equal(calls, { "read", "write Reception", "read" })
+    equal(messages, { "Submitted: Reception" })
+    equal(#runtime.frame.errors, 0)
+    assert(content(view):find("Saved note: Reception", 1, true))
+  end, debug.traceback)
+  vim.ui.input, vim.notify = input, notify
+  session:close()
+  assert(ok, err)
+end
+
 function M.run(root)
   local cases = {
     {
@@ -2043,6 +2094,12 @@ function M.run(root)
       "example commands and completion from another directory",
       function()
         example_commands(root)
+      end,
+    },
+    {
+      "offline pickup write, refresh and submission",
+      function()
+        offline_pickup(root)
       end,
     },
     { "follow-up and URLs", conversation },

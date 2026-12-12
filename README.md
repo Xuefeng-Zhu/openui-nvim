@@ -23,6 +23,18 @@ The operations dashboard opens on startup. Use `Tab` and `Enter` to switch betwe
 
 The observatory replay is a **recording of a real Nebius Token Factory stream**, with all 83 text deltas and their relative arrival times from Qwen3-30B-A3B-Instruct-2507. Run `:OpenUIReplay examples/observatory.stream.json 60` for a fixed 60 ms interval, or use `0` to render immediately. In the contact form, edit the Name field to see the summary update, then try submitting with required fields empty. The minimal init reports follow-up messages locally, so you can use the demo controls offline. [Minimal init](examples/minimal_init.lua), [recording](examples/observatory.stream.json), [examples](examples/)
 
+### Hello and an offline tool demo
+
+From the checkout root, start Neovim with just the plugin and Neovim runtime.
+
+```sh
+nvim -u NONE -i NONE -n --cmd 'set runtimepath=.,$VIMRUNTIME' -c 'runtime plugin/openui.lua' -c 'OpenUIExample hello'
+```
+
+Close the **Hello** float with `q`, then run `:luafile examples/pickup.lua`. Watch the heading and form appear before Save. When replay completes, use `Tab` to focus Note, press `Enter`, type `Reception`, and press `Enter`. The saved note still reads `None`. Press `Tab` then `Enter` to save.
+
+The demo writes to memory with `saveNote` and runs `readNote` again to display `Saved note: Reception`. The local submission handler prints `Submitted: Reception` from the form event. Check `:messages` to see it again. Closing the float discards the note. [Demo code](examples/pickup.lua) and [replay chunks](examples/pickup.json)
+
 ## Requirements and installation
 
 - **Neovim 0.10.0 or newer** for `vim.system`, `vim.uv`, and `vim.ui.open`. [Neovim 0.10.0 release](https://github.com/neovim/neovim/releases/tag/v0.10.0)

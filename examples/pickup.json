@@ -1,0 +1,6 @@
+[
+  "root = Stack([heading, form, summary])\nheading = TextContent(\"Pickup notes\")\n",
+  "$note = \"\"\nform = Form(\"pickup\", Buttons([save]), [FormControl(\"Note\", note)])\nnote = Input(\"note\", \"Where should we leave it?\", \"text\", {required: true}, $note)\n",
+  "saved = Query(\"readNote\", {}, {text: \"Loading\"})\nsummary = TextContent(\"Saved note: \" + saved.text)\n",
+  "write = Mutation(\"saveNote\", {text: $note})\nsave = Button(\"Save\", Action([@Run(write), @Run(saved), @ToAssistant(\"Pickup note saved\")]))\n"
+]
