@@ -19,6 +19,10 @@ function M.collect(expr, names, locals)
   elseif tag == "assign" then
     names[#names + 1] = expr.name
     M.collect(expr.value, names, locals)
+  elseif tag == "component" then
+    for _, prop in pairs(expr.props) do
+      M.collect(prop, names, locals)
+    end
   elseif tag == "call" then
     for i, arg in ipairs(expr.args) do
       local scope = locals

@@ -189,6 +189,26 @@ root = Stack(@Each([{id: "a"}, {id: "b"}], "item", Button(item.id, @Set($selecte
   assert(runtime.state["$selected"] == "b")
 end
 
+function cases.serialized_set_retains_ordinary_dependencies(library)
+  local runtime = lang.Runtime.new(library)
+  runtime:load([[
+n = 2
+root = Button("Set", @Set($x, n + 1))
+]])
+  runtime:load(lang.serialize(runtime.frame.root, library))
+  assert(lang.interactions.click(runtime, "root"))
+  assert(runtime.state["$x"] == 3)
+
+  runtime:load([[
+n = base + $delta
+base = 2
+root = Button("Set", Action([@Set($delta, 1), @Set($x, @Each([4, 5], "base", base + n))]))
+]])
+  runtime:load(lang.serialize(runtime.frame.root, library))
+  assert(lang.interactions.click(runtime, "root"))
+  assert(json.equal(runtime.state["$x"], json.array({ 9, 11 })))
+end
+
 function cases.query_waits_and_discards_stale_work(library)
   local pending = {}
   local provider = {

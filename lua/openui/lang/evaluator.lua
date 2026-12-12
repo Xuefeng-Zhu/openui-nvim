@@ -111,6 +111,21 @@ function Evaluator:deferred(value)
   return self:value(value.expr, value.context)
 end
 
+function Evaluator:defer(expr, ctx)
+  local dependencies, pending = {}, refs.collect(expr)
+  local i = 1
+  while i <= #pending do
+    local name = pending[i]
+    local stmt = self.program.statements[name]
+    if not dependencies[name] and stmt and stmt.kind == "value" then
+      dependencies[name] = stmt.value
+      refs.collect(stmt.value, pending)
+    end
+    i = i + 1
+  end
+  return model.new("deferred", { expr = expr, context = ctx, dependencies = dependencies })
+end
+
 function Evaluator:evaluate(expr, ctx)
   local tag = expr.tag
   if tag == "literal" then
@@ -320,7 +335,7 @@ function Evaluator:action(expr, ctx)
       if not args[2] then
         return NULL
       end
-      targets[2] = model.new("deferred", { expr = args[2], context = ctx })
+      targets[2] = self:defer(args[2], ctx)
     end
     return model.action(name, targets)
   end

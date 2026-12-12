@@ -24,6 +24,7 @@ function M.serialize(root, library, state)
   library = library or Library.default()
   local statements, used = {}, {}
   local value, expression
+  local shadowed = {}
 
   local function arguments(name, props, render)
     local params, args = library.components[name].params, {}
@@ -63,7 +64,8 @@ function M.serialize(root, library, state)
       return item.name
     end
     if model.is(item, "deferred") then
-      return expression(item.expr, item.context.locals)
+      local active = setmetatable({}, { __index = item.context.active })
+      return expression(item.expr, item.context.locals, item.dependencies, active)
     end
     if model.is(item, "action") then
       local calls = {}
@@ -100,21 +102,34 @@ function M.serialize(root, library, state)
     return json.encode(item)
   end
 
-  function expression(expr, locals)
+  function expression(expr, locals, dependencies, active)
     if not expr then
       return "null"
     end
     local tag = expr.tag
-    local function render(part)
-      return expression(part, locals)
+    local function render(part, scope)
+      return expression(part, scope or locals, dependencies, active)
     end
     if tag == "literal" then
       return value(expr.value)
     end
     if tag == "ref" then
       local captured = locals[expr.name]
+      if captured == shadowed then
+        return expr.name
+      end
       if captured ~= nil then
         return value(captured)
+      end
+      local target = dependencies[expr.name]
+      if target then
+        if active[expr.name] then
+          return "null"
+        end
+        active[expr.name] = true
+        local rendered = render(target)
+        active[expr.name] = nil
+        return rendered
       end
       return expr.name
     end
@@ -123,6 +138,13 @@ function M.serialize(root, library, state)
       for i, item in ipairs(expr.items or expr.args) do
         if tag == "object" then
           items[i] = key_text(item.name) .. ": " .. render(item.value)
+        elseif tag == "call" and expr.prefixed and expr.name == "Each" and i == 3 then
+          local variable = expr.args[2]
+          local scope = locals
+          if variable.tag == "literal" and type(variable.value) == "string" then
+            scope = setmetatable({ [variable.value] = shadowed }, { __index = locals })
+          end
+          items[i] = render(item, scope)
         else
           items[i] = render(item)
         end
