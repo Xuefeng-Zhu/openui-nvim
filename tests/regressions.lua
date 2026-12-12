@@ -352,6 +352,60 @@ save = Mutation("save", {})
   )
 end
 
+function cases.patch_preserves_only_compatible_mutation_plans(library)
+  local source = [=[
+root = Stack([title, saveButton, Text(save.status)])
+title = Text("Before")
+saveButton = Button("Save", Action([@Run(save), @Set($status, "saved"), @ToAssistant("Saved")]))
+save = Mutation("save", {})
+$status = "unsaved"
+]=]
+  local patches = {
+    { 'title = Text("After")', true },
+    { "root = Stack([title, Text(save.status)])", false },
+    {
+      'saveButton = Button("Save", Action([@Run(save), @Set($status, "other"), @ToAssistant("Saved")]))',
+      false,
+    },
+    { 'save = Mutation("save", {new: true})', false },
+  }
+  for _, item in ipairs(patches) do
+    local patch, continues = item[1], item[2]
+    local events, results, calls, complete = {}, {}, 0, nil
+    local runtime = lang.Runtime.new(library, {
+      on_event = function(event)
+        events[#events + 1] = event
+      end,
+      tools = {
+        names = function()
+          return { "save" }
+        end,
+        call = function(_, _, _, done)
+          calls, complete = calls + 1, done
+        end,
+      },
+    })
+    runtime:load(source)
+    runtime:start()
+    assert(lang.interactions.click(runtime, "saveButton", function(ok)
+      results[#results + 1] = ok
+    end))
+    runtime:apply_patch(patch)
+    complete({ ok = true })
+    complete({ ok = true })
+    assert(calls == 1 and #results == 1 and results[1] == continues, patch)
+    if continues then
+      assert(runtime.frame.root.props.children[1].props.text == "After")
+      assert(runtime.state["$status"] == "saved")
+      assert(#events == 1 and events[1].humanFriendlyMessage == "Saved")
+      assert(events[1].formState["$status"] == "saved")
+    else
+      assert(runtime.state["$status"] == "unsaved" and #events == 0, patch)
+    end
+    runtime:close()
+  end
+end
+
 function cases.periodic_refresh(library)
   local count, timers = 0, {}
   local runtime = lang.Runtime.new(library, {

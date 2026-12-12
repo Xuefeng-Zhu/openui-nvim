@@ -569,7 +569,9 @@ local function custom_block(renderer, ctx, node)
         ctx.runtime:dispatch(
           action,
           ctx.form,
-          interactions.fields(ctx.runtime.frame.root, ctx.form)
+          interactions.fields(ctx.runtime.frame.root, ctx.form),
+          nil,
+          node
         )
       end)
       local hl = region.disabled and "OpenUIMuted" or "OpenUIButton"

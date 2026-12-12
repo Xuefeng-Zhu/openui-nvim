@@ -125,6 +125,46 @@ local function submits_form(runtime, element, action)
   return type(action) == "table" and action.type == "continue_conversation"
 end
 
+---Identify the action's component in later frames, including repeated Each items.
+function M.action_guard(root, owner, form, action)
+  local function matching(tree)
+    local nodes = {}
+    M.walk(tree, function(element, scope)
+      if element.id == owner.id and element.type == owner.type and scope == form then
+        nodes[#nodes + 1] = element
+      end
+    end)
+    return nodes
+  end
+  local prop, index, fallback
+  for key, value in pairs(owner.props) do
+    if value == action then
+      prop = key
+      break
+    end
+  end
+  for i, element in ipairs(matching(root)) do
+    if element == owner then
+      index = i
+      break
+    end
+    if not fallback and json.equal(element.props, owner.props) then
+      fallback = i
+    end
+  end
+  index = index or fallback
+  return function(before, after)
+    local previous, current = matching(before)[index], matching(after)[index]
+    if not previous or not current then
+      return false
+    end
+    if prop then
+      return current.props[prop] ~= nil and json.equal(previous.props[prop], current.props[prop])
+    end
+    return json.equal(previous.props, current.props)
+  end
+end
+
 ---Activate the exact element and scope retained by a native button callback.
 function M.activate(runtime, element, form, done)
   local action = element.props.action or element.props.share
@@ -148,7 +188,7 @@ function M.activate(runtime, element, form, done)
     end
     return false
   end
-  return runtime:dispatch(action, form, fields, done)
+  return runtime:dispatch(action, form, fields, done, element)
 end
 
 function M.click(runtime, id, done)

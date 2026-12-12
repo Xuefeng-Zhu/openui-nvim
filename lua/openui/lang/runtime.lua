@@ -1,6 +1,7 @@
 ---Persistent state, reactive frames and action dispatch shared by renderer hosts.
 local editing = require("openui.lang.editing")
 local Evaluator = require("openui.lang.evaluator")
+local interactions = require("openui.lang.interactions")
 local json = require("openui.lang.json")
 local Library = require("openui.lang.library")
 local model = require("openui.lang.model")
@@ -68,6 +69,7 @@ function Runtime.new(library, options)
     last_errors = json.array(),
     render_errors = {},
     event_errors = {},
+    action_plans = {},
     epoch = 0,
     program = { order = {}, statements = {}, errors = {}, final = false },
   }, Runtime)
@@ -145,11 +147,31 @@ function Runtime:evaluator()
   return evaluator
 end
 
+function Runtime:retain_action_plans(previous_frame)
+  if not next(self.action_plans) then
+    return
+  end
+  local entry = self.program.entry
+  local root = entry and self:evaluator():reference(entry, Evaluator.context(entry))
+  for plan in pairs(self.action_plans) do
+    local compatible = plan.epoch == self.epoch - 1
+      and (not plan.guard or plan.guard(previous_frame.root, root))
+    for name, work in pairs(plan.tools) do
+      compatible = compatible and work == (self.tools.queries[name] or self.tools.mutations[name])
+    end
+    if compatible then
+      plan.epoch = self.epoch
+    end
+  end
+end
+
 ---Replace the program or load a streaming snapshot, keeping user-entered state.
 ---@param input string|OpenUIProgram
 ---@param source? string Original text for a finalized snapshot that will be patched later.
+---@param patch? boolean Keep compatible in-flight actions when applying a patch.
 ---@return OpenUIFrame
-function Runtime:load(input, source)
+function Runtime:load(input, source, patch)
+  local previous_frame = self.frame
   local program = input
   if type(input) == "string" then
     self.source = input
@@ -204,6 +226,9 @@ function Runtime:load(input, source)
     end
   end
   self.provisional = provisional
+  if patch and previous_frame then
+    self:retain_action_plans(previous_frame)
+  end
   return self:update()
 end
 
@@ -220,7 +245,7 @@ function Runtime:apply_patch(patch)
   if merged == source then
     return self.frame
   end
-  return self:load(merged)
+  return self:load(merged, nil, true)
 end
 
 ---Enable tool execution. Finalized programs run queries on start and later state changes.
@@ -476,9 +501,13 @@ end
 
 ---Dispatch an action plan. An async mutation pauses subsequent steps. The optional
 ---callback receives the final outcome. The return value is false on immediate failure.
-function Runtime:dispatch(action, form, controls, done)
+function Runtime:dispatch(action, form, controls, done, owner)
   controls = controls or {}
+  local plan
   local function finish(success)
+    if plan then
+      self.action_plans[plan] = nil
+    end
     if done then
       done(success)
     end
@@ -510,12 +539,25 @@ function Runtime:dispatch(action, form, controls, done)
     self:emit(action.type, action.humanFriendlyMessage or "", params, form, controls)
     return finish(true)
   end
-  local epoch, i = self.epoch, 1
+  plan = { epoch = self.epoch, tools = {} }
+  for _, step in ipairs(action.steps) do
+    if step.name == "Run" then
+      local name = step.args[1]
+      plan.tools[name] = self.tools.queries[name] or self.tools.mutations[name]
+    end
+  end
+  if next(plan.tools) then
+    if owner then
+      plan.guard = interactions.action_guard(self.frame.root, owner, form, action)
+    end
+    self.action_plans[plan] = true
+  end
+  local i = 1
   local function advance(success)
     if not success then
       return finish(false)
     end
-    while i <= #action.steps and self.epoch == epoch do
+    while i <= #action.steps and self.epoch == plan.epoch do
       local step = action.steps[i]
       local name, args = step.name, step.args
       i = i + 1
@@ -553,7 +595,7 @@ function Runtime:dispatch(action, form, controls, done)
         self:emit(name, "", step.params or {}, form, controls)
       end
     end
-    return finish(self.epoch == epoch)
+    return finish(self.epoch == plan.epoch)
   end
   return advance(true)
 end
