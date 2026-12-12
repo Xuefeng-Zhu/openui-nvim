@@ -26,6 +26,11 @@ function M.serialize(root, library, state)
   local value, expression
   local shadowed = {}
 
+  local function deferred(item, locals)
+    local active = setmetatable({}, { __index = item.context.active })
+    return expression(item.expr, locals or item.context.locals, item.dependencies, active)
+  end
+
   local function arguments(name, props, render)
     local params, args = library.components[name].params, {}
     local count = #params
@@ -62,13 +67,16 @@ function M.serialize(root, library, state)
     end
     if model.is(item, "binding") then
       if item.write then
-        return "(" .. item.name .. " = " .. value(item.write) .. ")"
+        local locals = setmetatable(
+          { ["$value"] = shadowed },
+          { __index = item.write.context.locals }
+        )
+        return "(" .. item.name .. " = " .. deferred(item.write, locals) .. ")"
       end
       return item.name
     end
     if model.is(item, "deferred") then
-      local active = setmetatable({}, { __index = item.context.active })
-      return expression(item.expr, item.context.locals, item.dependencies, active)
+      return deferred(item)
     end
     if model.is(item, "action") then
       local calls = {}

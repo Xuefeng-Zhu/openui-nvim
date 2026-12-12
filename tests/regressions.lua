@@ -232,6 +232,12 @@ mirror = Input("mirror", "Mirror", $name)
   local reparsed = lang.Runtime.new(library)
   reparsed:load(lang.serialize(frame.root, library))
   assert(lang.interactions.write(reparsed, "nameInput", "Lin").state["$name"] == "user:Lin")
+
+  frame = runtime:load([=[
+root = @First(@Each(["outside"], "$value", Input("name", "Name", $name = "user:" + $value)))
+]=])
+  reparsed:load(lang.serialize(frame.root, library))
+  assert(lang.interactions.write(reparsed, "root", "Lin").state["$name"] == "user:Lin")
 end
 
 function cases.query_waits_and_discards_stale_work(library)
@@ -401,7 +407,8 @@ function cases.patch_preserves_only_compatible_mutation_plans(library)
   local source = [=[
 root = Stack([title, saveButton, Text(save.status)])
 title = Text("Before")
-saveButton = Button("Save", Action([@Run(save), @Set($status, "saved"), @ToAssistant("Saved")]))
+saveButton = @First(@Each(items, "item", Button("Save", Action([@Run(save), @Set($status, item), @ToAssistant("Saved")]))))
+items = ["saved"]
 save = Mutation("save", {})
 $status = "unsaved"
 ]=]
@@ -413,6 +420,7 @@ $status = "unsaved"
       false,
     },
     { 'save = Mutation("save", {new: true})', false },
+    { 'items = ["other"]', false },
   }
   for _, item in ipairs(patches) do
     local patch, continues = item[1], item[2]

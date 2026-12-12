@@ -116,18 +116,22 @@ function Evaluator:deferred(value, locals)
 end
 
 function Evaluator:defer(expr, ctx)
-  local dependencies, pending = {}, refs.collect(expr)
+  local dependencies, captures, pending = {}, {}, refs.collect(expr)
   local i = 1
   while i <= #pending do
     local name = pending[i]
     local stmt = self.program.statements[name]
+    captures[name] = ctx.locals[name]
     if not dependencies[name] and stmt and stmt.kind == "value" then
       dependencies[name] = stmt.value
       refs.collect(stmt.value, pending)
     end
     i = i + 1
   end
-  return model.new("deferred", { expr = expr, context = ctx, dependencies = dependencies })
+  return model.new(
+    "deferred",
+    { expr = expr, context = ctx, dependencies = dependencies, captures = captures }
+  )
 end
 
 function Evaluator:evaluate(expr, ctx)
