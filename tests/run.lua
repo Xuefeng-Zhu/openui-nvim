@@ -24,9 +24,8 @@ local function standard_suites()
     if vim.fn.executable("luajit") == 1 then
       local result = vim.system({ "luajit", root .. "standalone.lua" }, { text = true }):wait()
       local passed = result.code == 0
-      if not passed then
-        io.stderr:write(result.stderr, result.stdout)
-      end
+      -- Forward diagnostics even when LuaJIT exits successfully.
+      io.stderr:write(result.stderr, result.stdout)
       results[#results + 1] =
         { name = "Standalone LuaJIT core", passed = passed and 1 or 0, total = 1 }
     else

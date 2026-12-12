@@ -317,7 +317,7 @@ stylua --check lua plugin tests examples
 luacheck lua plugin tests examples
 ```
 
-CI runs the headless suite on Neovim 0.10.0, stable, and nightly, with StyLua and Luacheck in a separate job. The runner also exercises the standalone core when `luajit` is available and checks fixture bytes when the sibling `openui` checkout is present. [CI workflow](.github/workflows/ci.yml)
+CI runs the headless suite on Neovim 0.10.0, 0.11.5, and 0.12.0, with StyLua and Luacheck in a separate job. The runner also exercises the standalone core when `luajit` is available and checks fixture bytes when the sibling `openui` checkout is present. [CI workflow](.github/workflows/ci.yml)
 
 ## License and credits
 

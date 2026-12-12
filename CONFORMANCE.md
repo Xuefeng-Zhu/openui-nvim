@@ -11,3 +11,4 @@ The results below include additional checks run in a mounted Neovim view and com
 | C17 | Text and form fields appeared during streaming. Submit and Cancel became active at completion. | Pass | [Streaming view](tests/render.lua#L590) and [signup](tests/conformance.lua#L261) |
 | C24 | Decoded chunks appeared in order. Completion recorded the joined source once. Interruption left the view unfinished and recorded no messages. | Pass | [Chat completion and interruption](tests/render.lua#L1676) |
 | C26 | Scalar children appeared in order. Tags, images and sliders retained null entries and visible siblings before and after completion. Slider edits preserved the null position. | Pass | [Scalar children](tests/render.lua#L545) and [nullable lists](tests/render.lua#L556) |
+| H3 | The CI wrapper rejected errors on either output stream and a silent nonzero exit. A warning alone passed. | Pass | [CI probes](tests/ci.sh) and [workflow](.github/workflows/ci.yml) |

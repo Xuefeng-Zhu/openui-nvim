@@ -13,56 +13,51 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        neovim: [v0.10.0, stable, nightly]
+        neovim: [v0.10.0, v0.11.5, v0.12.0]
     steps:
-      - uses: actions/checkout@v5
-      - uses: rhysd/action-setup-vim@v1
-        id: neovim
-        with:
-          neovim: true
-          version: ${{ matrix.neovim }}
-      - name: Install standalone LuaJIT
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+      - name: Test the CI error filter
+        run: bash tests/ci.sh
+      - name: Install Neovim and standalone LuaJIT
+        shell: bash .github/check.sh bash -eo pipefail {0}
         run: |
+          bash .github/install-nvim.sh ${{ matrix.neovim }}
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends luajit
+          sudo apt-get install -y --no-install-recommends luajit=2.1.0+git20231223.c525bcb+dfsg-1
       - name: Run tests
-        env:
-          OPENUI_NVIM: ${{ steps.neovim.outputs.executable }}
-        run: '"$OPENUI_NVIM" --headless -u NONE -l tests/run.lua'
+        run: bash .github/check.sh "$OPENUI_NVIM" --headless -u NONE -l tests/run.lua
 
   fixture-integrity:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
       - name: Check out pinned OpenUI fixtures
-        uses: actions/checkout@v5
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
           repository: thesysdev/openui
           ref: 1d57534909714a1006ad5614444a6bfb3532dc1d
           path: upstream-openui
           sparse-checkout: spec/fixtures/1.0
           persist-credentials: false
-      - uses: rhysd/action-setup-vim@v1
-        id: neovim
-        with:
-          neovim: true
-          version: stable
+      - name: Install Neovim
+        run: bash .github/check.sh bash .github/install-nvim.sh v0.11.5
       - name: Check fixture inventory and bytes
-        env:
-          OPENUI_NVIM: ${{ steps.neovim.outputs.executable }}
-        run: '"$OPENUI_NVIM" --headless -u NONE -l tests/run.lua --fixture-integrity upstream-openui'
+        run: bash .github/check.sh "$OPENUI_NVIM" --headless -u NONE -l tests/run.lua --fixture-integrity upstream-openui
 
   lint:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v5
-      - uses: JohnnyMorganz/stylua-action@v5
-        with:
-          token: ${{ github.token }}
-          version: 2.6.0
-          args: --check lua plugin tests examples
-      - name: Run Luacheck
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+      - name: Install StyLua and Luacheck
+        shell: bash .github/check.sh bash -eo pipefail {0}
         run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLo stylua.zip https://github.com/JohnnyMorganz/StyLua/releases/download/v2.6.0/stylua-linux-x86_64.zip
+          echo 'a485f72bbfa22e4642e77a84b5edc2611a5cab7477b34e2e709dd8f78e919895  stylua.zip' | sha256sum -c -
+          unzip stylua.zip stylua
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends lua-check
-          luacheck lua plugin tests examples
+          sudo apt-get install -y --no-install-recommends lua-check=1.1.2-1 lua5.1=5.1.5-9build2 lua-argparse=0.7.1-2 lua-filesystem=1.8.0-3
+      - name: Run StyLua
+        run: bash .github/check.sh "$RUNNER_TEMP/stylua" --check lua plugin tests examples
+      - name: Run Luacheck
+        run: bash .github/check.sh luacheck lua plugin tests examples
