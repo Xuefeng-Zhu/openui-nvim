@@ -5,7 +5,7 @@ vim.g.loaded_openui = true
 
 local function run(action, ...)
   local ok, err = pcall(require("openui")[action], ...)
-  if not ok then
+  if not ok and not vim.startswith(tostring(err), "OpenUI setup failed for ") then
     vim.notify(tostring(err), vim.log.levels.ERROR, { title = "OpenUI" })
   end
 end

@@ -9,22 +9,47 @@ function M.setup(opts)
   require("openui.render.highlights").setup(config.theme)
 end
 
+-- Setup can fail before a session exists to publish a final frame.
+local function checked_library_call(label, fn, ...)
+  local ok, result = pcall(fn, ...)
+  if ok then
+    return result
+  end
+  local message = "OpenUI setup failed for " .. label .. ": " .. tostring(result)
+  local on_errors = (config.runtime or {}).on_errors
+  if on_errors then
+    pcall(on_errors, { { source = "runtime", code = "setup-error", message = message } })
+  end
+  vim.notify(message, vim.log.levels.ERROR, { title = "OpenUI" })
+  error(message, 0)
+end
+
 function M.register_component(name, definition)
-  registry.register(
+  checked_library_call(
+    tostring(name),
+    registry.register,
     "components",
     config.library,
     name,
     definition,
-    definition and definition.render
+    type(definition) == "table" and definition.render
   )
 end
 
 function M.register_action(name, definition)
-  registry.register("actions", config.library, name, definition, definition and definition.handler)
+  checked_library_call(
+    tostring(name),
+    registry.register,
+    "actions",
+    config.library,
+    name,
+    definition,
+    type(definition) == "table" and definition.handler
+  )
 end
 
 function M.library()
-  return registry.library(config.library)
+  return checked_library_call("LibrarySpec", registry.library, config.library)
 end
 
 local function options()

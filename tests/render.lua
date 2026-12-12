@@ -1966,6 +1966,153 @@ local function offline_pickup(root)
   assert(ok, err)
 end
 
+local function extension_setup()
+  local openui = require("openui")
+  local notices, reports = {}, {}
+  local function on_errors(errors)
+    reports[#reports + 1] = errors
+  end
+  openui.setup({ runtime = { on_errors = on_errors } })
+  local function rejected(name, cause, fn, ...)
+    local notify = vim.notify
+    vim.notify = function(message, level)
+      notices[#notices + 1] = { message, level }
+    end
+    local before = #reports
+    local ok, err = pcall(fn, ...)
+    vim.notify = notify
+    assert(not ok, "Accepted " .. name)
+    assert(err:find(name, 1, true) and err:find(cause, 1, true), err)
+    equal(#reports, before + 1)
+    equal(reports[#reports][1].code, "setup-error")
+    equal(reports[#reports][1].message, err)
+    equal(#notices, #reports)
+    equal(notices[#notices], { err, vim.log.levels.ERROR })
+  end
+
+  local default = lang.LibrarySpec.default
+  local path = vim.fn.tempname()
+  vim.fn.writefile({ "{" }, path)
+  lang.LibrarySpec.default = function()
+    return lang.LibrarySpec.load(path)
+  end
+  local ok, failure = pcall(rejected, path, "Invalid JSON", openui.file)
+  lang.LibrarySpec.default = default
+  vim.fn.delete(path)
+  assert(ok, failure)
+
+  local definition = { render = tostring }
+  for _, name in ipairs({ "inventorySlot", "_Inventory", "Query", "Set", "Count" }) do
+    rejected(name, "Invalid library name", openui.register_component, name, definition)
+  end
+  rejected("Stack", "already defines", openui.register_component, "Stack", definition)
+  local name = "InventorySlot"
+  for _, rule in ipairs({
+    { type = "not-a-type" },
+    { type = "array", items = { type = "not-a-type" } },
+    { anyOf = { { type = { "integer", "not-a-type" } } } },
+  }) do
+    rejected(name, "not-a-type", openui.register_component, name, {
+      props = { item = rule },
+      render = definition.render,
+    })
+    assert(not openui.library().components[name])
+  end
+  rejected("InvalidAction", "not-a-type", openui.register_action, "InvalidAction", {
+    schema = { properties = { text = { type = "not-a-type" } } },
+    handler = definition.render,
+  })
+  openui.register_component(name, {
+    props = { item = { type = "string" }, quantity = { type = "integer", default = 1 } },
+    required = { "item" },
+    order = { "item", "quantity" },
+    signature = "InventorySlot(item: $binding<string>, quantity?: integer)",
+    render = function(ctx, props)
+      return ctx.read(props.item) .. " x" .. props.quantity
+    end,
+  })
+  rejected(name, "Duplicate", openui.register_component, name, definition)
+  rejected(name, "Duplicate", openui.register_action, name, { handler = definition.render })
+
+  local spec = json.copy(lang.LibrarySpec.default().spec)
+  spec.schema.functions = {
+    Scale = {
+      params = {
+        type = "object",
+        properties = { value = { type = "number" }, factor = { type = "number", default = 2 } },
+        required = { "value" },
+      },
+      returns = { type = "number" },
+    },
+  }
+  openui.setup({
+    library = lang.LibrarySpec.from_table(spec, { Scale = { "value", "factor" } }),
+    runtime = {
+      functions = {
+        Scale = function(args)
+          return args.value * args.factor
+        end,
+      },
+    },
+  })
+  local library = openui.library()
+  assert(library.components.InventorySlot.bindable.item)
+  equal(library.components.InventorySlot.params[2].default, 1)
+  local runtime = lang.Runtime.new(library, openui.config().runtime)
+  runtime:load([[
+root = Stack([InventorySlot($item), TextContent("Scaled: " + @Scale(21))])
+$item = "Kit"
+]])
+  local view = View.new(runtime, { window = false })
+  equal(#runtime.frame.errors, 0)
+  assert(content(view):find("Kit x1", 1, true))
+  assert(content(view):find("Scaled: 42", 1, true))
+  runtime:set_state("$item", "Rope")
+  view:refresh()
+  assert(content(view):find("Rope x1", 1, true))
+  view:close()
+  openui.setup()
+end
+
+local function root_replacement()
+  local openui = require("openui")
+  openui.setup()
+  openui.register_component("BrokenCard", {
+    render = function()
+      error("Replacement failed", 0)
+    end,
+  })
+  local reports = {}
+  local runtime = lang.Runtime.new(openui.library(), {
+    on_errors = function(errors)
+      reports[#reports + 1] = errors
+    end,
+  })
+  runtime:load('root = Stack([TextContent("Good"), Button("Sibling")])')
+  local view = View.new(runtime, { window = false })
+  equal(#view.controls, 1)
+  runtime:apply_patch("root = BrokenCard()")
+  for _ = 1, 2 do
+    view:refresh()
+    local body = content(view)
+    assert(body:find("Good", 1, true) and body:find("Sibling", 1, true))
+    equal(#view.controls, 0)
+    equal(#runtime.frame.errors, 1)
+    equal(runtime.frame.errors[1].code, "render-error")
+    equal(runtime.frame.errors[1].statementId, "root")
+    equal(select(2, body:gsub("Replacement failed", "")), 1)
+    equal(#reports, 1)
+  end
+  runtime:apply_patch('root = TextContent("Hello")')
+  view:refresh()
+  assert(content(view):find("Hello", 1, true))
+  assert(not content(view):find("Sibling", 1, true))
+  equal(#runtime.frame.errors, 0)
+  equal(#reports, 2)
+  equal(#reports[2], 0)
+  view:close()
+end
+
 function M.run(root)
   local cases = {
     {
@@ -2110,6 +2257,8 @@ function M.run(root)
     { "health check detects the minimum curl version", health_checks_curl_version },
     { "loopback SSE completion and premature EOF", completion_over_loopback },
     { "512-child SSE burst and intermediate paint", coalesced_burst },
+    { "extension registration, defaults and bindings", extension_setup },
+    { "failed root replacement and repair", root_replacement },
   }
   local result = { name = "Neovim renderer and streaming", passed = 0, total = #cases }
   for _, case in ipairs(cases) do

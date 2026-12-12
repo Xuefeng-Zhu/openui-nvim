@@ -43,9 +43,77 @@ function M.ref_name(schema)
   end
 end
 
-local function signature(schema, doc, returns, order)
+local schema_types = set("null boolean object array number integer string")
+
+local function validate_schema(schema, path)
+  if type(schema) == "boolean" then
+    return
+  end
+  assert(json.kind(schema) == "object", path .. " must be a schema object or boolean")
+  if schema.type ~= nil then
+    local types = type(schema.type) == "string" and { schema.type } or schema.type
+    assert(json.is_array(types) and #types > 0, path .. " requires a type or list of types")
+    local seen = {}
+    for _, kind in ipairs(types) do
+      assert(schema_types[kind] and not seen[kind], path .. " has invalid type " .. tostring(kind))
+      seen[kind] = true
+    end
+  end
+  if schema["$ref"] ~= nil then
+    assert(type(schema["$ref"]) == "string", path .. ".$ref must be a string")
+  end
+  if schema.enum ~= nil then
+    assert(json.is_array(schema.enum) and #schema.enum > 0, path .. ".enum requires values")
+  end
+  if schema.properties ~= nil then
+    assert(json.kind(schema.properties) == "object", path .. ".properties must be an object")
+    for key, prop in pairs(schema.properties) do
+      assert(type(key) == "string", path .. " requires string property names")
+      validate_schema(prop, path .. "." .. key)
+    end
+  end
+  if schema.required ~= nil then
+    assert(
+      json.is_array(schema.required) or json.equal(schema.required, {}),
+      path .. ".required must be a list"
+    )
+    local seen = {}
+    for _, key in ipairs(schema.required) do
+      assert(type(key) == "string" and not seen[key], path .. " has an invalid required name")
+      seen[key] = true
+    end
+  end
+  for _, key in ipairs({ "items", "additionalProperties" }) do
+    if schema[key] ~= nil then
+      validate_schema(schema[key], path .. "." .. key)
+    end
+  end
+  for _, key in ipairs({ "anyOf", "oneOf", "allOf" }) do
+    local options = schema[key]
+    if options ~= nil then
+      assert(json.is_array(options) and #options > 0, path .. "." .. key .. " requires schemas")
+      for i, option in ipairs(options) do
+        validate_schema(option, path .. "." .. key .. "[" .. i .. "]")
+      end
+    end
+  end
+end
+
+local function signature(name, schema, doc, returns, order)
+  validate_schema(schema, name)
+  assert(
+    type(schema) == "table" and (schema.type == nil or schema.type == "object"),
+    name .. " requires object parameters"
+  )
+  if returns ~= nil then
+    validate_schema(returns, name .. ".returns")
+  end
   local required, params, bindable = {}, {}, {}
   for _, key in ipairs(schema.required or {}) do
+    assert(
+      schema.properties and schema.properties[key] ~= nil,
+      name .. " requires unknown parameter " .. key
+    )
     required[key] = true
   end
   local props = schema.properties or {}
@@ -84,13 +152,13 @@ function M.from_table(spec, order)
   for name, prop in pairs(schema.properties or {}) do
     local definition = definitions[M.ref_name(prop) or name] or prop
     local metadata = (spec.components or {})[name] or {}
-    components[name] = signature(definition, metadata.signature, nil, order[name])
+    components[name] = signature(name, definition, metadata.signature, nil, order[name])
   end
   for name, doc in pairs(schema.functions or {}) do
-    functions[name] = signature(doc.params, nil, doc.returns, order[name])
+    functions[name] = signature(name, doc.params, nil, doc.returns, order[name])
   end
   for name, doc in pairs(schema.actions or {}) do
-    actions[name] = signature(doc.params, nil, nil, order[name])
+    actions[name] = signature(name, doc.params, nil, nil, order[name])
   end
   local names = {}
   for _, group in ipairs({ components, functions, actions }) do
@@ -126,7 +194,11 @@ function M.from_json(source)
 end
 
 function M.load(path)
-  return M.from_json(assert(json.read(path)))
+  local ok, library = pcall(M.from_json, assert(json.read(path)))
+  if not ok then
+    error("Cannot load " .. path .. ": " .. tostring(library), 0)
+  end
+  return library
 end
 
 local bundled

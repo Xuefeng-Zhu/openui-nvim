@@ -5,20 +5,23 @@ local M = {}
 local registered = { components = {}, actions = {} }
 
 local function parameters(definition)
-  assert(not (definition.schema and definition.props), "Use either schema or props")
+  assert(definition.schema == nil or definition.props == nil, "Use either schema or props")
   local schema = definition.schema
-    or {
-      type = "object",
-      properties = definition.props or {},
-      required = definition.required,
-    }
+  if schema == nil then
+    schema = { type = "object", properties = definition.props, required = definition.required }
+  end
   assert(
-    type(schema) == "table" and (schema.type == nil or schema.type == "object"),
+    json.kind(schema) == "object" and (schema.type == nil or schema.type == "object"),
     "An OpenUI definition requires a JSON Schema object"
   )
   schema = json.copy(schema)
-  local props, order = schema.properties or {}, definition.order
-  if order then
+  if schema.properties == nil then
+    schema.properties = {}
+  end
+  local props, order = schema.properties, definition.order
+  assert(json.kind(props) == "object", "Expected a property map")
+  if order ~= nil then
+    assert(json.is_array(order) or json.equal(order, {}), "Expected a parameter order list")
     local seen = {}
     for _, name in ipairs(order) do
       assert(props[name] ~= nil and not seen[name], "Invalid OpenUI parameter order for " .. name)
@@ -90,7 +93,10 @@ function M.register(kind, base, name, definition, callback)
   )
   assert(type(callback) == "function", "Expected an OpenUI callback for " .. name)
   local group = registered[kind]
-  local previous = group[name]
+  assert(
+    not registered.components[name] and not registered.actions[name],
+    "Duplicate library name " .. name
+  )
   group[name] = {
     schema = parameters(definition),
     callback = callback,
@@ -99,7 +105,7 @@ function M.register(kind, base, name, definition, callback)
   }
   local ok, err = pcall(M.library, base)
   if not ok then
-    group[name] = previous
+    group[name] = nil
     error(err, 0)
   end
 end

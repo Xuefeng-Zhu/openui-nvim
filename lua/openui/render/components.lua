@@ -618,7 +618,7 @@ local function display_only(block)
   return copy
 end
 
-local function paint_custom(ctx, value, renderer)
+local function paint_custom(ctx, value, renderer, is_root)
   local scope = ctx.scope
   local previous = ctx.previous_custom[scope]
   -- Commit the nested cache together with the block that actually rendered.
@@ -640,6 +640,9 @@ local function paint_custom(ctx, value, renderer)
   ctx.errors[#ctx.errors + 1] =
     model.diagnostic("runtime", "render-error", tostring(block), value.statement_id, value.type)
   ctx.custom_blocks[scope] = previous
+  if is_root and not previous and ctx.view.last_good_body then
+    return display_only(ctx.view.last_good_body)
+  end
   return previous and previous.block or {}
 end
 
@@ -655,7 +658,7 @@ paint = function(ctx, value)
     local node_ctx = vim.tbl_extend("force", ctx, { scope = scope })
     local custom = ctx.runtime.library.renderers
     if custom and custom[value.type] then
-      return paint_custom(node_ctx, value, custom[value.type])
+      return paint_custom(node_ctx, value, custom[value.type], ctx.scope == "")
     end
     local renderer = draw[value.type]
     local block = renderer and renderer(node_ctx, value, value.props)
@@ -749,6 +752,10 @@ function M.draw(view, frame, width)
   )
   if view.runtime.frame == frame then
     view.custom_blocks = ctx.custom_blocks
+    -- Keep diagnostics and tool status separate from the last successful content.
+    if #errors == 0 and ctx.runtime.library.renderers then
+      view.last_good_body = root and body or nil
+    end
   end
   return block, errors
 end
