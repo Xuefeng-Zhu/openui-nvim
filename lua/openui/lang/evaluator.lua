@@ -220,12 +220,7 @@ function Evaluator:check(value, schema, ctx, keep_null)
   then
     local filtered, failed = json.array(), false
     for i, item in ipairs(value) do
-      local checked, bad = self:check(
-        item,
-        schema.items,
-        child(ctx, i - 1),
-        keep_null and self.library:slot(schema.items) == "component"
-      )
+      local checked, bad = self:check(item, schema.items, child(ctx, i - 1), keep_null)
       if checked ~= nil then
         filtered[#filtered + 1] = checked
       end

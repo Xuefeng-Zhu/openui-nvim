@@ -1,6 +1,7 @@
 # OpenUI for Neovim
 
 [![CI](https://github.com/Xuefeng-Zhu/openui-nvim/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Xuefeng-Zhu/openui-nvim/actions/workflows/ci.yml)
+[OpenUI Lang conformance](CONFORMANCE.md)
 
 **Stream an LLM response into keyboard-driven dashboards, forms, and charts in a native Neovim float.**
 

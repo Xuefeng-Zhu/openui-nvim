@@ -542,6 +542,51 @@ button = Button("Save")
   vim.o.termguicolors = truecolor
 end
 
+local function scalar_children()
+  local runtime, parser = lang.Runtime.new(), lang.StreamingParser.new()
+  runtime:load(
+    parser:push('root = Stack(["badge", null, [42, missing, false], TextContent("tail")])')
+  )
+  local view = View.new(runtime, { window = false })
+  local output = content(view)
+  view:close()
+  assert(output:match("badge.-42.-false.-tail"), output)
+end
+
+local function nullable_list(source, prop, expected, visible)
+  local runtime, parser = lang.Runtime.new(), lang.StreamingParser.new()
+  runtime:load(parser:push('root = Stack([block,TextContent("OK")])\nblock = ' .. source))
+  local view = View.new(runtime)
+  local function check()
+    local output = content(view)
+    assert(output:match(visible .. ".-OK"), output)
+    equal(#runtime.frame.errors, 0)
+    local block = lang.interactions.find(runtime.frame.root, "block")
+    equal(block.props[prop], expected)
+  end
+  local select = vim.ui.select
+  local ok, err = xpcall(function()
+    check()
+    runtime:load(parser:finish())
+    view:refresh()
+    check()
+    if prop == "defaultValue" then
+      equal(#view.controls, 2)
+      vim.ui.select = function(items, _, done)
+        done(items[4])
+      end
+      focus(view, "block/2")
+      key("<CR>")
+      local field = lang.interactions.fields(runtime.frame.root)[1]
+      equal(runtime:read_field(field), { 1, json.null, 4 })
+      assert(content(view):match("1 / 10.-4 / 10"))
+    end
+  end, debug.traceback)
+  vim.ui.select = select
+  view:close()
+  assert(ok, err)
+end
+
 local function streaming()
   local runtime, parser = lang.Runtime.new(), lang.StreamingParser.new()
   runtime:load(parser:push([[
@@ -1902,6 +1947,45 @@ function M.run(root)
     },
     { "validation and keyboard focus", validation },
     { "validation gates primary submissions", validation_gates_primary_submissions },
+    { "streaming scalar children", scalar_children },
+    {
+      "nullable tags",
+      function()
+        nullable_list(
+          'TagBlock(["A",null,"B"])',
+          "tags",
+          { "A", json.null, "B" },
+          "‹A› ‹B›"
+        )
+      end,
+    },
+    {
+      "nullable images",
+      function()
+        local images = {
+          { src = "https://example.org/a.jpg", alt = "A" },
+          json.null,
+          { src = "https://example.org/b.jpg", alt = "B" },
+        }
+        nullable_list(
+          "ImageGallery(" .. json.encode(images) .. ")",
+          "images",
+          images,
+          "%[Image · A%]  %[Image · B%]"
+        )
+      end,
+    },
+    {
+      "nullable slider",
+      function()
+        nullable_list(
+          'Slider("score","discrete",0,10,1,[1,null,3],"Scores")',
+          "defaultValue",
+          { 1, json.null, 3 },
+          "1 / 10.-3 / 10"
+        )
+      end,
+    },
     { "streaming diff and cursor", streaming },
     { "pending required props omit the component", pending_required_props },
     { "stable regions across streaming and edits", stable_regions },

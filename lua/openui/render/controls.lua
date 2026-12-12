@@ -175,10 +175,23 @@ local function slider(ctx, node, value, write)
   local function clamp(n)
     return math.max(low, math.min(high, n))
   end
-  local first = clamp(tonumber(points[1]) or low)
-  local second = points[2] and clamp(tonumber(points[2]) or high)
+  local indices = {}
+  for index, point in ipairs(points) do
+    if point ~= json.null then
+      indices[#indices + 1] = index
+      if #indices == 2 then
+        break
+      end
+    end
+  end
+  if #points > 0 and #indices == 0 then
+    return {}
+  end
+  local first = clamp(tonumber(points[indices[1]]) or low)
+  local second = indices[2] and clamp(tonumber(points[indices[2]]) or high)
   if second and second < first then
     first, second = second, first
+    indices[1], indices[2] = indices[2], indices[1]
   end
   local out = {}
   for i = 1, second and 2 or 1 do
@@ -220,8 +233,8 @@ local function slider(ctx, node, value, write)
             return
           end
           n = math.max(min, math.min(max, n))
-          local result = json.array({ first, second })
-          result[i] = n
+          local result = json.array(json.copy(points))
+          result[indices[i] or 1] = n
           write(result)
         end
         option_picker(items, label, function(n)

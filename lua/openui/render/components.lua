@@ -67,7 +67,9 @@ local function each(ctx, items, render)
   local out = {}
   if json.is_array(items) then
     for i, child in ipairs(items) do
-      out[#out + 1] = render(ctx, child, i)
+      if child ~= json.null then
+        out[#out + 1] = render(ctx, child, i)
+      end
     end
   elseif items ~= nil then
     out[1] = render(ctx, items, 1)
