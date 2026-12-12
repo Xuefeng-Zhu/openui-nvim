@@ -206,26 +206,20 @@ function Runtime:load(input, source, patch)
       defaults[name] = NULL
     end
   end
-  -- A fence or content marker can discard defaults introduced during streaming.
-  for name in pairs(self.provisional) do
-    if not self.written[name] and defaults[name] == nil then
-      self.state[name] = nil
-    end
-  end
+  -- A provisional declaration can disappear before an implicit reference arrives.
   self.defaults = defaults
-  local provisional = {}
   for name, value in pairs(defaults) do
     if
       not self.written[name]
       and (program.statements[name] or self.state[name] == nil or self.provisional[name])
     then
       self.state[name] = json.copy(value)
-      if not program.final then
-        provisional[name] = true
-      end
+      self.provisional[name] = true
     end
   end
-  self.provisional = provisional
+  if program.final then
+    self.provisional = {}
+  end
   if patch and previous_frame then
     self:retain_action_plans(previous_frame)
   end

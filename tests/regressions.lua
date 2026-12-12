@@ -170,12 +170,13 @@ end
 function cases.late_fence_preserves_user_writes(library)
   local stream = lang.StreamingParser.new(library)
   local runtime = lang.Runtime.new(library)
-  runtime:load(stream:push('$x = "outside"\n$discarded = 1\nroot = Text($x)\n'))
+  runtime:load(stream:push('$x = "outside"\n$pristine = "outside"\nroot = Text($x)\n'))
   runtime:set_state("$x", "typed")
-  runtime:load(stream:push('```openui-lang\nroot = Text("inside=[" + $x + "]")\n```'))
+  runtime:load(stream:push("```openui-lang\n"))
+  runtime:load(stream:push('root = Text("inside=[" + $x + $pristine + "]")\n```'))
   local frame = runtime:load(stream:finish())
   assert(frame.root.props.text == "inside=[typed]")
-  assert(runtime.state["$x"] == "typed" and runtime.state["$discarded"] == nil)
+  assert(runtime.state["$x"] == "typed" and runtime.state["$pristine"] == lang.null)
 end
 
 function cases.each_captures_deferred_state(library)
