@@ -209,6 +209,30 @@ root = Button("Set", Action([@Set($delta, 1), @Set($x, @Each([4, 5], "base", bas
   assert(json.equal(runtime.state["$x"], json.array({ 9, 11 })))
 end
 
+function cases.inline_binding_evaluates_the_write_expression(library)
+  local source = [=[
+$name = "initial"
+$value = "global"
+prefix = "user:"
+root = Stack([nameInput, mirror, Text($name)])
+nameInput = Input("name", "Name", $name = prefix + $value)
+mirror = Input("mirror", "Mirror", $name)
+]=]
+  local runtime = lang.Runtime.new(library)
+  local frame = runtime:load(source)
+  local children = frame.root.props.children
+  assert(runtime:read(children[1].props.value) == "initial")
+  frame = lang.interactions.write(runtime, "nameInput", "Ada")
+  children = frame.root.props.children
+  assert(frame.state["$name"] == "user:Ada" and frame.state["$value"] == "global")
+  assert(runtime:read(children[2].props.value) == "user:Ada")
+  assert(children[3].props.text == "user:Ada")
+
+  local reparsed = lang.Runtime.new(library)
+  reparsed:load(lang.serialize(frame.root, library))
+  assert(lang.interactions.write(reparsed, "nameInput", "Lin").state["$name"] == "user:Lin")
+end
+
 function cases.query_waits_and_discards_stale_work(library)
   local pending = {}
   local provider = {

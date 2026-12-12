@@ -61,6 +61,9 @@ function M.serialize(root, library, state)
       return call
     end
     if model.is(item, "binding") then
+      if item.write then
+        return "(" .. item.name .. " = " .. value(item.write) .. ")"
+      end
       return item.name
     end
     if model.is(item, "deferred") then

@@ -107,8 +107,12 @@ function Evaluator:reference(name, ctx)
   end
 end
 
-function Evaluator:deferred(value)
-  return self:value(value.expr, value.context)
+function Evaluator:deferred(value, locals)
+  local ctx = value.context
+  if locals then
+    ctx = context(ctx, { locals = context(ctx.locals, locals) })
+  end
+  return self:value(value.expr, ctx)
 end
 
 function Evaluator:defer(expr, ctx)
@@ -266,7 +270,8 @@ function Evaluator:component(expr, ctx)
       and signature.bindable[name]
       and ((prop.tag == "ref" and refs.is_state(prop.name)) or prop.tag == "assign")
     then
-      value = model.new("binding", { name = prop.name })
+      local write = prop.tag == "assign" and self:defer(prop.value, prop_ctx) or nil
+      value = model.new("binding", { name = prop.name, write = write })
     else
       local bad
       value, bad = self:parameter(self:value(prop, prop_ctx), param, prop_ctx, true)

@@ -432,12 +432,18 @@ end
 
 function Runtime:write_field(field, value, form)
   value = present(value)
+  local binding = model.is(field.value, "binding") and field.value
+  if binding and binding.write then
+    local evaluator = self:evaluator()
+    value = present(evaluator:deferred(binding.write, { ["$value"] = value }))
+    self.event_errors = evaluator.errors
+  end
   local scope = form or NULL
   local errors = self.field_errors[scope] or {}
   errors[field.name] = validate_field(value, field.rules)
   self.field_errors[scope] = errors
-  if model.is(field.value, "binding") then
-    return self:set_state(field.value.name, value)
+  if binding then
+    return self:set_state(binding.name, value)
   end
   local fields = self.forms[scope] or {}
   fields[field.name] = { value = json.copy(value), componentType = field.component_type }
