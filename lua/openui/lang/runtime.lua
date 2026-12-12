@@ -61,6 +61,7 @@ function Runtime.new(library, options)
     state = json.copy(options.state or {}),
     written = {},
     defaults = {},
+    provisional = {},
     forms = {},
     field_errors = {},
     listeners = {},
@@ -183,13 +184,26 @@ function Runtime:load(input, source)
       defaults[name] = NULL
     end
   end
-  -- An absent declaration retains its existing store entry across a patch.
-  self.defaults = defaults
-  for name, value in pairs(defaults) do
-    if not self.written[name] and (program.statements[name] or self.state[name] == nil) then
-      self.state[name] = json.copy(value)
+  -- A fence or content marker can discard defaults introduced during streaming.
+  for name in pairs(self.provisional) do
+    if not self.written[name] and defaults[name] == nil then
+      self.state[name] = nil
     end
   end
+  self.defaults = defaults
+  local provisional = {}
+  for name, value in pairs(defaults) do
+    if
+      not self.written[name]
+      and (program.statements[name] or self.state[name] == nil or self.provisional[name])
+    then
+      self.state[name] = json.copy(value)
+      if not program.final then
+        provisional[name] = true
+      end
+    end
+  end
+  self.provisional = provisional
   return self:update()
 end
 
@@ -365,6 +379,9 @@ function Runtime:reset_state(...)
   for i = 1, select("#", ...) do
     local name = select(i, ...)
     self.written[name], self.state[name] = nil, json.copy(present(self.defaults[name]))
+    if not self.program.final and self.defaults[name] ~= nil then
+      self.provisional[name] = true
+    end
   end
   return self:update()
 end
