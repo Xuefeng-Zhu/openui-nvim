@@ -213,10 +213,10 @@ function draw.Callout(ctx, node, p)
   local description = type(p.description) == "string"
       and prose.markdown(p.description, inside.width)
     or text(inside, p.description)
-  local label = tone_labels[p.variant]
+  local tone_label = tone_labels[p.variant]
   local title = type(p.title) == "string" and p.title or ""
-  if label then
-    title = title ~= "" and (label .. ": " .. title) or label
+  if tone_label then
+    title = title ~= "" and (tone_label .. ": " .. title) or tone_label
   end
   local dismiss = {}
   if model.is(p.visible, "binding") then
