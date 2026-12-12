@@ -2113,6 +2113,98 @@ local function root_replacement()
   view:close()
 end
 
+local function button_sizes()
+  local runtime = lang.Runtime.new()
+  runtime:load([[
+root = Stack([xs, sm, md, lg, remove, icon])
+xs = Button("X", @Set($hit, true), "primary", "normal", "extra-small")
+sm = Button("X", @Set($hit, true), "primary", "normal", "small")
+md = Button("X", @Set($hit, true), "primary", "normal", "medium")
+lg = Button("X", @Set($hit, true), "primary", "normal", "large")
+remove = Button("Delete", @Set($hit, true), "primary", "destructive", "large")
+icon = IconButton("X", Icon("star"), @Set($hit, true), "primary", "extra-small")
+$hit = false
+]])
+  local view = View.new(runtime)
+  equal(#runtime.frame.errors, 0)
+  equal(#view.controls, 6)
+  local widths, destructive = {}, false
+  for _, mark in ipairs(marks(view)) do
+    if mark[4].hl_group == "OpenUIButton" then
+      widths[#widths + 1] = mark[4].end_col - mark[3]
+    elseif mark[4].hl_group == "OpenUIError" then
+      destructive = true
+    end
+  end
+  equal(widths, { 3, 5, 7, 9, 3 })
+  assert(destructive)
+  assert(content(view):find("[   Destructive: Delete   ]", 1, true))
+  focus(view, "lg")
+  key("<CR>")
+  equal(runtime.state["$hit"], true)
+  equal(view.controls[view.focus].label, "X")
+  view:close()
+end
+
+local function modal_sizes()
+  for size, width in pairs({ sm = 32, md = 48, lg = 64 }) do
+    local runtime = lang.Runtime.new()
+    runtime:load(([[
+root = Modal("Review", $open, [Buttons([save])], "%s")
+save = Button("Save", @Set($saved, true))
+$open = true
+$saved = false
+]]):format(size))
+    local view = View.new(runtime)
+    equal(#runtime.frame.errors, 0)
+    equal(vim.fn.strdisplaywidth(lines(view)[1]), math.min(width, vim.o.columns - 6))
+    focus(view, "save")
+    key("<CR>")
+    equal(runtime.state["$saved"], true)
+    focus(view, "root/close")
+    key("<CR>")
+    equal(runtime.state["$open"], false)
+    view:refresh()
+    assert(not content(view):find("Review", 1, true))
+    equal(#view.controls, 0)
+    view:close()
+  end
+end
+
+local function callout_dismissal()
+  local runtime = lang.Runtime.new()
+  runtime:load([[
+root = Stack([notice, permanent, TextContent("Sibling")])
+notice = Callout("success", "Saved", "Done", $visible)
+permanent = Callout("info", "Persistent", "Details")
+$visible = true
+]])
+  local view = View.new(runtime)
+  equal(#runtime.frame.errors, 0)
+  equal(#view.controls, 1)
+  equal(view.controls[1].label, "Dismiss Saved")
+  focus(view, "notice/dismiss")
+  key("<CR>")
+  equal(runtime.state["$visible"], false)
+  runtime:set_state("$other", true)
+  view:refresh()
+  equal(#view.controls, 0)
+  assert(not content(view):find("Saved", 1, true))
+  assert(content(view):match("Persistent.-Sibling"))
+  runtime:set_state("$visible", true)
+  view:refresh()
+  assert(content(view):match("Saved.-Persistent.-Sibling"))
+  assert(vim.wait(4500, function()
+    return runtime.state["$visible"] == false
+  end))
+  view:refresh()
+  equal(#view.controls, 0)
+  assert(not content(view):find("Saved", 1, true))
+  assert(content(view):match("Persistent.-Sibling"))
+  equal(#runtime.frame.errors, 0)
+  view:close()
+end
+
 function M.run(root)
   local cases = {
     {
@@ -2125,6 +2217,9 @@ function M.run(root)
     { "Stack and Card align and justify on both axes", stack_and_card_layout },
     { "container wrapping, baselines and stretched boxes", container_wrapping_and_boxes },
     { "aligned keyboard control after wide characters", aligned_control },
+    { "button sizes and activation", button_sizes },
+    { "modal widths, embedded action and close", modal_sizes },
+    { "bound and persistent callouts", callout_dismissal },
     {
       "button actions",
       function()

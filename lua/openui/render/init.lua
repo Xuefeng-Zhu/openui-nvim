@@ -50,6 +50,7 @@ function View.new(runtime, opts)
     buf = buf,
     closed = false,
     panels = {},
+    callout_timers = {},
     rows = { { text = "", marks = {} } },
     controls = {},
     mark_ids = {},
@@ -109,12 +110,45 @@ function View.new(runtime, opts)
   return self
 end
 
+-- Preserve the original deadline across redraws while the binding stays visible.
+function View:sync_callouts(visible)
+  local epoch = self.runtime.epoch
+  for name, timer in pairs(self.callout_timers) do
+    if not visible[name] or self.callout_epoch ~= epoch then
+      stop(timer)
+      self.callout_timers[name] = nil
+    end
+  end
+  self.callout_epoch = epoch
+  for name in pairs(visible) do
+    if not self.callout_timers[name] then
+      local timer = assert(vim.uv.new_timer())
+      self.callout_timers[name] = timer
+      timer:start(
+        3000,
+        0,
+        vim.schedule_wrap(function()
+          if self.callout_timers[name] ~= timer then
+            return
+          end
+          stop(timer)
+          self.callout_timers[name] = nil
+          if self.runtime.epoch == epoch and self.runtime.state[name] == true then
+            self.runtime:set_state(name, false)
+          end
+        end)
+      )
+    end
+  end
+end
+
 function View:_close()
   if self.closed then
     return
   end
   self.closed = true
   self.unsubscribe()
+  self:sync_callouts({})
   stop(self.timer)
   api.nvim_del_augroup_by_id(self.augroup)
   if self.opts.on_close then

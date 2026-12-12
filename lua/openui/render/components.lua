@@ -201,7 +201,7 @@ function draw.Separator(ctx, _, p)
   )
 end
 
-function draw.Callout(ctx, _, p)
+function draw.Callout(ctx, node, p)
   if model.is(p.visible, "placeholder") then
     return pending(ctx, p.visible)
   end
@@ -218,7 +218,19 @@ function draw.Callout(ctx, _, p)
   if label then
     title = title ~= "" and (label .. ": " .. title) or label
   end
-  local block = L.vertical({ text(inside, title, tone), description })
+  local dismiss = {}
+  if model.is(p.visible, "binding") then
+    local name = p.visible.name
+    local label = type(p.title) == "string" and p.title or "callout"
+    local region = controls.region(ctx, node.id .. "/dismiss", "Dismiss " .. label, function()
+      ctx.runtime:set_state(name, false)
+    end)
+    if not region.disabled then
+      ctx.callouts[name] = true
+    end
+    dismiss = L.text("[ Dismiss ]", "OpenUIButton", inside.width, region)
+  end
+  local block = L.vertical({ text(inside, title, tone), description, dismiss })
   return L.box(block, ctx.width, tone)
 end
 draw.TextCallout = draw.Callout
@@ -362,6 +374,8 @@ for _, kind in ipairs({
   draw[kind] = option
 end
 
+local modal_widths = { sm = 32, md = 48, lg = 64 }
+
 function draw.Modal(ctx, node, p)
   if model.is(p.open, "placeholder") then
     return pending(ctx, p.open)
@@ -369,7 +383,8 @@ function draw.Modal(ctx, node, p)
   if ctx.runtime:read(p.open) ~= true then
     return {}
   end
-  local inside = narrow(ctx, L.inset(ctx.width))
+  local width = math.min(ctx.width, modal_widths[p.size] or modal_widths.md)
+  local inside = narrow(ctx, L.inset(width))
   local close = {}
   if model.is(p.open, "binding") then
     local label = type(p.title) == "string" and p.title or "dialog"
@@ -380,7 +395,9 @@ function draw.Modal(ctx, node, p)
   end
   return L.box(
     L.vertical({ heading(inside, p.title), paint(inside, p.children), close }, 1),
-    ctx.width
+    width,
+    nil,
+    { width = width }
   )
 end
 
@@ -710,6 +727,7 @@ function M.draw(view, frame, width)
     width = width,
     scope = "",
     occurrences = {},
+    callouts = {},
     errors = errors,
     previous_custom = view.custom_blocks or {},
     custom_blocks = {},
@@ -752,6 +770,7 @@ function M.draw(view, frame, width)
   )
   if view.runtime.frame == frame then
     view.custom_blocks = ctx.custom_blocks
+    view:sync_callouts(ctx.callouts)
     -- Keep diagnostics and tool status separate from the last successful content.
     if #errors == 0 and ctx.runtime.library.renderers then
       view.last_good_body = root and body or nil

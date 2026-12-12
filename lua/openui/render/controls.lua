@@ -15,13 +15,16 @@ function M.region(ctx, key, label, activate, during_stream)
   }
 end
 
+local button_padding = { ["extra-small"] = 0, small = 1, medium = 2, large = 3 }
+
 function M.button(ctx, node, label, hl)
   label = vim.trim(label) ~= "" and label or "Button"
   local control = M.region(ctx, node.id, label, function()
     interactions.activate(ctx.runtime, node, ctx.form)
   end)
+  local pad = (" "):rep(button_padding[node.props.size] or 1)
   return L.text(
-    "[ " .. label .. " ]",
+    "[" .. pad .. label .. pad .. "]",
     control.disabled and "OpenUIMuted" or (hl or "OpenUIButton"),
     ctx.width,
     control
