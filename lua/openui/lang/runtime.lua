@@ -206,15 +206,22 @@ function Runtime:load(input, source, patch)
       defaults[name] = NULL
     end
   end
-  -- A provisional declaration can disappear before an implicit reference arrives.
+  -- A fence or content marker can remove declarations introduced during streaming.
+  for name in pairs(self.provisional) do
+    if defaults[name] == nil then
+      self.state[name], self.provisional[name] = nil, nil
+    end
+  end
   self.defaults = defaults
   for name, value in pairs(defaults) do
     if
       not self.written[name]
       and (program.statements[name] or self.state[name] == nil or self.provisional[name])
     then
+      if self.state[name] == nil and not program.final then
+        self.provisional[name] = true
+      end
       self.state[name] = json.copy(value)
-      self.provisional[name] = true
     end
   end
   if program.final then
@@ -395,7 +402,8 @@ function Runtime:set_state(name, value)
     type(name) == "string" and name:match("^%$[A-Za-z_][A-Za-z0-9_]*$"),
     "State keys must be $identifiers"
   )
-  self.written[name], self.state[name] = true, json.copy(present(value))
+  self.written[name], self.provisional[name] = true, nil
+  self.state[name] = json.copy(present(value))
   return self:update()
 end
 
@@ -403,9 +411,6 @@ function Runtime:reset_state(...)
   for i = 1, select("#", ...) do
     local name = select(i, ...)
     self.written[name], self.state[name] = nil, json.copy(present(self.defaults[name]))
-    if not self.program.final and self.defaults[name] ~= nil then
-      self.provisional[name] = true
-    end
   end
   return self:update()
 end

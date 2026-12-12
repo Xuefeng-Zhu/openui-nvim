@@ -234,6 +234,30 @@ local function late_fence(library, query)
   end)
 end
 
+local function late_fence_discards_unreferenced_default(library)
+  local outside = '$draft = "outside"\nroot = TextContent("outside")\n'
+  local fenced = '```openui-lang\nroot = Button("Send")\n```'
+  local source = outside .. fenced
+  assert(#source == 89)
+  local function send(runtime)
+    assert(lang.interactions.click(runtime, "root"))
+  end
+  return split_replays(source, library, { outside, fenced }, send, nil, function(batch)
+    same(
+      batch.events,
+      json.array({
+        {
+          type = "continue_conversation",
+          humanFriendlyMessage = "Send",
+          params = {},
+          formState = {},
+        },
+      }),
+      "fenced send"
+    )
+  end)
+end
+
 local function signup(library)
   -- Published Syntax guide example.
   local source = [=[
@@ -359,6 +383,9 @@ function M.run(root)
   end)
   check(suites[3], "late fence with query", function()
     return late_fence(default, true)
+  end)
+  check(suites[3], "late fence discards an unreferenced default", function()
+    return late_fence_discards_unreferenced_default(default)
   end)
   check(suites[3], "published sign-up form", function()
     return signup(default)

@@ -1578,6 +1578,56 @@ local function sse()
   equal(output, { "first\nsecond", "[DONE]" })
 end
 
+local function chat_late_fence_discards_provisional_state()
+  local stream = llm.stream
+  local chunk, done, session
+  local events = {}
+  llm.stream = function(_, _, on_chunk, on_done)
+    chunk, done = on_chunk, on_done
+    return function() end
+  end
+  local ok, err = xpcall(function()
+    session = chat.open("Show UI", {
+      on_to_assistant = function(event)
+        events[#events + 1] = event
+      end,
+    })
+    chunk('$draft = "outside"\nroot = TextContent("outside")\n')
+    local elapsed = false
+    vim.defer_fn(function()
+      elapsed = true
+    end, 80)
+    local view = session.view
+    assert(vim.wait(1000, function()
+      return elapsed and content(view):find("outside", 1, true) ~= nil
+    end))
+    equal(session.runtime.state, { ["$draft"] = "outside" })
+
+    chunk('```openui-lang\nroot = Button("Send")\n```')
+    assert(vim.wait(1000, function()
+      return content(view):find("[ Send ]", 1, true) ~= nil
+    end))
+    assert(not session.runtime.program.final)
+    equal(session.runtime.state, {})
+    done()
+    focus(view, "root")
+    key("<CR>")
+    equal(events, {
+      {
+        type = "continue_conversation",
+        humanFriendlyMessage = "Send",
+        params = {},
+        formState = {},
+      },
+    })
+  end, debug.traceback)
+  llm.stream = stream
+  if session then
+    session:close()
+  end
+  assert(ok, err)
+end
+
 local function chat_edits()
   local stream, input = llm.stream, vim.ui.input
   local requests, reads, session = {}, 0, nil
@@ -1913,6 +1963,7 @@ function M.run(root)
     },
     { "follow-up and URLs", conversation },
     { "tool-enabled chat prompt", tool_prompt },
+    { "late fence discards provisional state in chat", chat_late_fence_discards_provisional_state },
     { "completed chat edits, transport failure and cancellation", chat_edits },
     { "SSE decoding", sse },
     { "health check detects the minimum curl version", health_checks_curl_version },

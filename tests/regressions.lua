@@ -179,6 +179,27 @@ function cases.late_fence_preserves_user_writes(library)
   assert(runtime.state["$x"] == "typed" and runtime.state["$pristine"] == lang.null)
 end
 
+function cases.late_fence_retains_an_edited_field_and_completed_patch_state(library)
+  local stream = lang.StreamingParser.new(library)
+  local runtime = lang.Runtime.new(library)
+  runtime:load('$kept = "completed"\nroot = Text($kept)')
+  local frame = runtime:apply_patch('$kept = null\nroot = Text("previous")')
+  assert(not frame.program.statements["$kept"] and frame.state["$kept"] == "completed")
+
+  runtime:load(stream:push([[
+$draft = "outside"
+$kept = "completed"
+$pristine = "outside"
+root = Input("draft", "Draft", $draft)
+]]))
+  lang.interactions.write(runtime, "root", "typed")
+  assert(runtime.state["$draft"] == "typed" and runtime.state["$pristine"] == "outside")
+  stream:push('```openui-lang\nroot = Button("Send")\n```')
+  frame = runtime:load(stream:finish())
+  assert(not frame.program.state_names["$draft"] and not frame.program.state_names["$kept"])
+  assert(json.equal(frame.state, { ["$draft"] = "typed", ["$kept"] = "completed" }))
+end
+
 function cases.each_captures_deferred_state(library)
   local runtime = lang.Runtime.new(library)
   runtime:load([=[

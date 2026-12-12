@@ -266,15 +266,15 @@ The language core implements all 14 built-in functions, all five built-in action
 | --- | ---: |
 | Level 1 program fixtures | 59 / 59 |
 | Level 2 headless interaction fixtures | 12 / 12 |
-| Streaming split replays across 671 chunkings | 7 / 7 |
-| Language regressions | 22 / 22 |
-| Neovim renderer and streaming, including all three bundled `.openui` files | 38 / 38 |
+| Streaming split replays across 762 chunkings | 8 / 8 |
+| Language regressions | 23 / 23 |
+| Neovim renderer and streaming, including all three bundled `.openui` files | 39 / 39 |
 | Upstream fixture inventory and byte comparison | 144 / 144 |
 | Standalone LuaJIT core | 1 / 1 |
 
 ### Streaming behavior
 
-Completed statements are reused between chunks. During rendering, unresolved array entries are omitted until their references resolve, and a component waits if a required prop is still pending. During an initial stream, queries and mutations wait for completion. The split runner compares the finalized program, root, store, tool arguments, and event payloads with batch. It exercises every byte boundary for the four official fixtures and both late-fence cases, with sampled splits for the published sign-up form. [OpenUI Lang §4.5](https://github.com/thesysdev/openui/blob/1d57534/spec/language.md#4-streaming)
+Completed statements are reused between chunks. During rendering, unresolved array entries are omitted until their references resolve, and a component waits if a required prop is still pending. During an initial stream, queries and mutations wait for completion. The split runner compares the finalized program, root, store, tool arguments, and event payloads with batch. It exercises every byte boundary for the four official fixtures and three late-fence cases, with sampled splits for the published sign-up form. [OpenUI Lang §4.5](https://github.com/thesysdev/openui/blob/1d57534/spec/language.md#4-streaming)
 
 The renderer coalesces paints on a 40 ms timer by default, updates the changed line range, and reuses extmarks by component identity and occurrence. Focus follows a control when its position changes, and a selected tab survives an earlier sibling arriving. The final frame paints immediately. Query defaults or last good data stay visible during refresh, and failed queries expose a keyboard retry control. Failed mutations show an error and can be resubmitted through the original control.
 

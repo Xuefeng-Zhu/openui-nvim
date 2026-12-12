@@ -41,16 +41,16 @@ form response, writes an input, and dispatches its button action.
 | --- | ---: |
 | OpenUI Lang 1.0 level 1 programs | 59 / 59 |
 | OpenUI Lang 1.0 level 2 headless interactions | 12 / 12 |
-| Streaming split replays | 7 / 7 |
-| Language regressions | 22 / 22 |
-| Neovim renderer and streaming | 38 / 38 |
+| Streaming split replays | 8 / 8 |
+| Language regressions | 23 / 23 |
+| Neovim renderer and streaming | 39 / 39 |
 | Upstream fixture file inventory and bytes | 144 / 144 |
 | Standalone LuaJIT core | 1 / 1 |
 
-The a63 checks ran on Neovim 0.13.0. The split runner replayed 671 chunkings
+The checks ran on Neovim 0.13.0. The split runner replayed 762 chunkings
 into persistent runtimes and compared the final program, root, store, query
 arguments, and events with batch. It covers every byte split of the four
-official fixtures and two late-fence programs, plus sampled splits and a
+official fixtures and three late-fence programs, plus sampled splits and a
 line-by-line replay of the published sign-up form. Fixture integrity runs
 when the sibling OpenUI checkout is available.
 
