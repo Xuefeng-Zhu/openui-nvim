@@ -184,6 +184,8 @@ title = CardHeader("Operations dashboard", "Updated briefing for this week")
 
 ## Highlights
 
+Run `:OpenUIExample dashboard` in a terminal with 72 columns and 40 rows to see all five weekdays. Press `Tab` twice, then `Enter` to compare all three regions. The highlight moves between controls without shifting the borders. To reproduce the demo's mint highlight for this session, run `:highlight OpenUIFocus guifg=#000000 guibg=#70e5ca ctermfg=0 ctermbg=14`.
+
 Set `theme` keys to highlight links or `nvim_set_hl()` option tables. The `theme.light` and `theme.dark` tables override individual groups for the current `background`. OpenUI reapplies overrides when the colorscheme changes and supports terminal palette settings such as `ctermfg`.
 
 | Group | Default link | Group | Default link |

@@ -522,7 +522,12 @@ button = Button("Save")
   key("<Tab>")
   equal(view.controls[view.focus].label, "Contact address, empty")
   local focused = api.nvim_buf_get_extmarks(view.buf, buffer.focus_ns, 0, -1, { details = true })
-  equal(focused[1][4].virt_text[1][1], "> ")
+  assert(#focused > 0)
+  for _, mark in ipairs(focused) do
+    equal(mark[4].hl_group, "OpenUIFocus")
+    assert(mark[4].end_col > mark[3])
+    assert(not mark[4].virt_text, "Focus must not shift the card border")
+  end
   key("<S-Tab>")
   equal(view.controls[view.focus].label, "Save")
   vim.cmd.OpenUIDescribe()

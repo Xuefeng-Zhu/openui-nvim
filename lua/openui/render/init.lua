@@ -219,12 +219,8 @@ function View:_focus(index, force)
   if not control then
     return
   end
-  for i, span in ipairs(control.spans) do
+  for _, span in ipairs(control.spans) do
     local opts = { end_col = span.last, hl_group = "OpenUIFocus", priority = 200 }
-    if i == 1 then
-      opts.virt_text = { { "> ", "OpenUIFocus" } }
-      opts.virt_text_pos = "inline"
-    end
     api.nvim_buf_set_extmark(self.buf, buffer.focus_ns, span.row, span.first, opts)
   end
 end

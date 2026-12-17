@@ -94,10 +94,11 @@ Use normal cursor movement and scrolling in the scratch window. Enter opens
 the editor's |vim.ui.input()| or |vim.ui.select()| for text and choice fields.
 In a textarea prompt, use \n for a line break and \\ for a literal backslash.
 Checkboxes and switches toggle directly. Enter also changes tabs, expands
-steps and accordion sections, and edits cells in an EditableTable. The >
-marker identifies the focused control. Validation errors appear below their
-fields and block submission. Query and mutation status appears below the
-content. Focus [ Retry name ] and press Enter to refetch a failed query.
+steps and accordion sections, and edits cells in an EditableTable.
+OpenUIFocus highlights the focused control without moving the surrounding
+text. Use |:OpenUIDescribe| to read its label. Validation errors appear below
+their fields and block submission. Query and mutation status appears below
+the content. Focus [ Retry name ] and press Enter to refetch a failed query.
 To retry a failed mutation, activate the original control again.
 
 Images appear as alt text. Charts use Unicode bars, sparklines, or coordinates.
