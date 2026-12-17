@@ -23,7 +23,7 @@ jobs:
         run: |
           bash .github/install-nvim.sh ${{ matrix.neovim }}
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends luajit=2.1.0+git20231223.c525bcb+dfsg-1
+          sudo apt-get install -y --no-install-recommends luajit=2.1.0+git20231223.c525bcb+dfsg-1ubuntu0.1
       - name: Run tests
         run: bash .github/check.sh "$OPENUI_NVIM" --headless -u NONE -l tests/run.lua
 
